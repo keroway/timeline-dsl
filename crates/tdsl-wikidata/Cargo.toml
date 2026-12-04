@@ -16,7 +16,7 @@ thiserror.workspace = true
 tokio.workspace = true
 url = "2"
 async-trait = "0.1"
-dirs = "6"
+dirs = "7"
 tempfile = "3"
 
 [dev-dependencies]
