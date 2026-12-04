@@ -44,7 +44,7 @@ thiserror.workspace = true
 tokio.workspace = true
 csv = "1"
 indicatif = "0.18"
-notify = "8.2.0"
+notify = "9"
 
 [dev-dependencies]
 serde_json.workspace = true
