@@ -35,9 +35,9 @@ lane "徳川家康" as ieyasu {
 
 // Wikidataから生没年をインポート
 import wikidata as wd {
-  entity Q193538 as oda_nobunaga;
-  entity Q190497 as toyotomi_hideyoshi;
-  entity Q45975 as tokugawa_ieyasu;
+  entity Q171411 as oda_nobunaga;
+  entity Q187550 as toyotomi_hideyoshi;
+  entity Q171977 as tokugawa_ieyasu;
   policy merge_by_source;
 } // 織田信長 // 豊臣秀吉 // 徳川家康
 
