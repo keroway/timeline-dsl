@@ -4,7 +4,7 @@
 timeline "中国王朝年表（テンプレート版）" {
   title "中国王朝年表";
   unit year;
-  range -500..700;
+  range -500..1750;
   calendar proleptic_gregorian;
 }
 
@@ -44,7 +44,7 @@ import wikidata as dynasties {
 } // 漢朝 // 秦
 
 import wikidata as emperors {
-  entity Q33857 as kangxi;
+  entity Q17790 as kangxi;
 } // 康熙帝
 
 // dynasty_span テンプレートを dynasties import に適用（lane=dynasty に配置）
