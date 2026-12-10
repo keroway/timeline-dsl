@@ -511,6 +511,17 @@ async fn sparql_query_over_limit_warns_and_keeps_first_in_qid_string_order() {
     }
     let imported: Vec<&str> = ir.imports.iter().map(|r| r.qid.as_str()).collect();
     assert_eq!(imported, expected);
+
+    // 50 件すべては長いので、両端と件数だけを固定する。
+    insta::assert_json_snapshot!(serde_json::json!({
+        "item_count": ir.items.len(),
+        "first_item": ir.items.first(),
+        "last_item": ir.items.last(),
+        "import_count": ir.imports.len(),
+        "first_import": ir.imports.first(),
+        "source_count": ir.sources.len(),
+        "first_source": ir.sources.first(),
+    }));
 }
 
 #[tokio::test]
