@@ -440,6 +440,64 @@ async fn lower_apply_with_sparql_query_no_duplicates() {
 }
 
 #[tokio::test]
+async fn sparql_query_over_limit_warns_and_keeps_first_in_qid_string_order() {
+    // #1085: 51 件返るクエリは警告を出し、QID 文字列順の先頭 50 件を残す。
+    let src = r#"
+        timeline "Test" { unit year; range -500..1000; }
+        lane "Dynasty" as dynasty { kind dynasty; order 1; }
+
+        import wikidata as wd {
+            query "SELECT ?item WHERE { ?item wdt:P31 wd:Q783794 }" as dynasties;
+        }
+
+        map wd.dynasties to span {
+            lane dynasty;
+            start claim(P571).year;
+            end claim(P576).year;
+            label label@ja;
+        }
+    "#;
+
+    let file = tdsl_parser::parse(src).unwrap();
+    // 返却順は降順にして、返却順に依存しないことも確認する。
+    let query_results: Vec<String> = (1..=51).rev().map(|n| format!("Q{n}")).collect();
+    let entities = query_results
+        .iter()
+        .map(|qid| (qid.clone(), make_entity(qid, qid, 0, 1)))
+        .collect();
+    let client = MockWikidataClient {
+        entities,
+        query_results: query_results.clone(),
+    };
+
+    let (ir, warnings) = lower::lower_with_wikidata_and_diagnostics(&file, &client, None)
+        .await
+        .unwrap();
+
+    assert!(
+        warnings.iter().any(|w| w.contains("import 'wd'")
+            && w.contains("'dynasties'")
+            && w.contains("51 entities")
+            && w.contains("limit of 50")),
+        "切り捨て警告が出ること: {warnings:?}"
+    );
+    let labels: Vec<&str> = ir
+        .items
+        .iter()
+        .map(|item| match item {
+            ir::Item::Span { label, .. } => label.as_str(),
+            other => panic!("expected span, got: {other:?}"),
+        })
+        .collect();
+    let mut expected = query_results;
+    expected.sort();
+    expected.truncate(50);
+    // 文字列順で末尾の Q9 が落ちる。
+    assert!(!expected.iter().any(|q| q == "Q9"));
+    assert_eq!(labels, expected);
+}
+
+#[tokio::test]
 async fn eval_map_expr_unknown_accessor_returns_none() {
     // .month のような未対応アクセサは None を返し、アイテムが生成されない
     let src = r#"
