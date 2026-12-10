@@ -440,6 +440,56 @@ async fn lower_apply_with_sparql_query_no_duplicates() {
 }
 
 #[tokio::test]
+async fn lower_apply_orders_items_by_import_key() {
+    // #1084: apply の出力順は HashMap の反復順ではなく import キー順（ここでは QID 文字列順）。
+    let src = r#"
+        timeline "Test" { unit year; range -500..1000; }
+        lane "Dynasty" as dynasty { kind dynasty; order 1; }
+
+        template "スパンテンプレート" as tpl
+            to span {
+                lane dynasty;
+                start claim(P571).year;
+                end claim(P576).year;
+                label label@ja;
+            }
+
+        import wikidata as wd {
+            query "SELECT ?item WHERE { ?item wdt:P31 wd:Q783794 }" as dynasties;
+        }
+
+        apply tpl to wd {}
+    "#;
+
+    let file = tdsl_parser::parse(src).unwrap();
+    let query_results: Vec<String> = (1..=12).rev().map(|n| format!("Q{n}")).collect();
+    let entities = query_results
+        .iter()
+        .map(|qid| (qid.clone(), make_entity(qid, qid, 0, 10)))
+        .collect();
+    let client = MockWikidataClient {
+        entities,
+        query_results: query_results.clone(),
+    };
+
+    let ir = lower::lower_with_wikidata(&file, &client).await.unwrap();
+
+    let mut expected = query_results;
+    expected.sort();
+    let actual: Vec<_> = ir.imports.iter().map(|r| r.qid.clone()).collect();
+    assert_eq!(actual, expected);
+    let labels: Vec<_> = ir
+        .items
+        .iter()
+        .map(|item| match item {
+            crate::ir::Item::Span { label, .. } => label.clone(),
+            other => panic!("unexpected item: {other:?}"),
+        })
+        .collect();
+    assert_eq!(labels, expected);
+}
+
+#[tokio::test]
 async fn sparql_query_over_limit_warns_and_keeps_first_in_qid_string_order() {
     // #1085: 51 件返るクエリは警告を出し、QID 文字列順の先頭 50 件を残す。
     let src = r#"

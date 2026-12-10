@@ -360,7 +360,6 @@ fn set_item_id(item: Item, new_id: String) -> Item {
 mod tests {
     use super::*;
     use crate::ir::TimelineIr;
-    use std::collections::HashMap;
 
     fn make_ir(title: &str, range: (i64, i64), lanes: Vec<Lane>, items: Vec<Item>) -> TimelineIr {
         use crate::ir::Meta;
@@ -370,7 +369,7 @@ mod tests {
                 unit: "year".to_string(),
                 range,
                 calendar: "proleptic_gregorian".to_string(),
-                color_map: HashMap::new(),
+                color_map: Default::default(),
                 ..Default::default()
             },
             lanes,

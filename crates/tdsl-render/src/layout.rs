@@ -177,7 +177,7 @@ impl Default for RenderOptions {
             bottom_margin: 20.0,
             theme: Theme::Default,
             custom_css: None,
-            color_map: std::collections::HashMap::new(),
+            color_map: Default::default(),
             interactive: false,
             font_family: None,
             orientation: Orientation::Horizontal,
@@ -2738,7 +2738,7 @@ mod tests {
             unit: "year".into(),
             range,
             calendar: "proleptic_gregorian".into(),
-            color_map: std::collections::HashMap::new(),
+            color_map: Default::default(),
             ..Default::default()
         }
     }
@@ -2919,7 +2919,7 @@ mod tests {
             unit: unit.into(),
             range,
             calendar: "proleptic_gregorian".into(),
-            color_map: std::collections::HashMap::new(),
+            color_map: Default::default(),
             ..Default::default()
         }
     }
@@ -3056,7 +3056,7 @@ mod tests {
             range_end_hour: Some(23),
             range_end_minute: Some(59),
             calendar: "proleptic_gregorian".into(),
-            color_map: std::collections::HashMap::new(),
+            color_map: Default::default(),
             ..Default::default()
         }
     }
@@ -3196,7 +3196,7 @@ mod tests {
             range_end_month: Some(7),
             range_end_day: Some(20),
             calendar: "proleptic_gregorian".into(),
-            color_map: std::collections::HashMap::new(),
+            color_map: Default::default(),
             ..Default::default()
         };
         assert!(is_single_day_range(&meta));
@@ -3213,7 +3213,7 @@ mod tests {
             range_end_month: Some(7),
             range_end_day: Some(21),
             calendar: "proleptic_gregorian".into(),
-            color_map: std::collections::HashMap::new(),
+            color_map: Default::default(),
             ..Default::default()
         };
         assert!(!is_single_day_range(&meta));

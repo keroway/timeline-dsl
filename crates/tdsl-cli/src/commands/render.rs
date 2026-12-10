@@ -175,7 +175,8 @@ fn do_render(
         None => None,
     };
 
-    let mut color_map = ir.meta.color_map.clone();
+    let mut color_map: std::collections::HashMap<_, _> =
+        ir.meta.color_map.clone().into_iter().collect();
     if let Some(raw) = color_map_raw {
         for (tag, color) in parse_color_map(raw)? {
             color_map.insert(tag, color);

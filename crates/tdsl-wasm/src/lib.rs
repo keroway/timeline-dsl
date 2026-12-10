@@ -86,7 +86,7 @@ mod tests {
                 unit: "year".into(),
                 range: (range_start, range_end),
                 calendar: "proleptic_gregorian".into(),
-                color_map: std::collections::HashMap::new(),
+                color_map: Default::default(),
                 ..Default::default()
             },
             lanes: vec![Lane {
@@ -1024,7 +1024,7 @@ fn render_options_for_ir(
     scale: f64,
 ) -> RenderOptions {
     let mut render_opts = js_opts_to_render_options(opts, scale);
-    render_opts.color_map = ir.meta.color_map.clone();
+    render_opts.color_map = ir.meta.color_map.clone().into_iter().collect();
     // WASM 出力はブラウザでのインタラクティブプレビュー専用（WebUI の
     // カーソル↔プレビュー双方向ジャンプ等）のため、常に interactive 属性
     // （data-id / data-line 等、#700）を埋め込む。

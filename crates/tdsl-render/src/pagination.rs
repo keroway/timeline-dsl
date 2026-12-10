@@ -329,7 +329,7 @@ mod tests {
             unit: "year".into(),
             range: (0, 1000),
             calendar: "proleptic_gregorian".into(),
-            color_map: std::collections::HashMap::new(),
+            color_map: Default::default(),
             ..Default::default()
         }
     }
@@ -430,7 +430,7 @@ mod tests {
                 unit: "year".into(),
                 range: (1900, 2000),
                 calendar: "proleptic_gregorian".into(),
-                color_map: std::collections::HashMap::new(),
+                color_map: Default::default(),
                 ..Default::default()
             },
             lanes: vec![],
@@ -583,7 +583,7 @@ mod tests {
         let mut ir = four_lane_ir();
         ir.meta.color_map.insert("dynasty".into(), "#3366cc".into());
         let opts = RenderOptions {
-            color_map: ir.meta.color_map.clone(),
+            color_map: ir.meta.color_map.clone().into_iter().collect(),
             show_legend: true,
             ..RenderOptions::default()
         };

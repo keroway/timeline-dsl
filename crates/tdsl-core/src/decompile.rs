@@ -116,10 +116,8 @@ pub fn decompile(ir: &TimelineIr) -> String {
     writeln!(out, "    range {range_start_str}..{range_end_str};").unwrap();
     writeln!(out, "    calendar {};", ir.meta.calendar).unwrap();
     if !ir.meta.color_map.is_empty() {
-        let mut entries: Vec<_> = ir.meta.color_map.iter().collect();
-        entries.sort_by_key(|(k, _)| k.as_str());
         writeln!(out, "    color_map {{").unwrap();
-        for (k, v) in &entries {
+        for (k, v) in &ir.meta.color_map {
             writeln!(
                 out,
                 r#"        {}: "{}";"#,
@@ -376,7 +374,6 @@ fn render_props(
 mod tests {
     use super::*;
     use crate::ir::{Item, Lane, Meta, TimelineIr};
-    use std::collections::HashMap;
 
     fn make_ir() -> TimelineIr {
         TimelineIr {
@@ -385,7 +382,7 @@ mod tests {
                 unit: "year".to_string(),
                 range: (-100, 500),
                 calendar: "proleptic_gregorian".to_string(),
-                color_map: HashMap::new(),
+                color_map: Default::default(),
                 ..Default::default()
             },
             lanes: vec![Lane {
@@ -579,7 +576,7 @@ mod tests {
                 unit: "year".to_string(),
                 range: (0, 100),
                 calendar: "proleptic_gregorian".to_string(),
-                color_map: HashMap::new(),
+                color_map: Default::default(),
                 ..Default::default()
             },
             lanes: vec![Lane {
@@ -610,7 +607,7 @@ mod tests {
                 unit: "year".to_string(),
                 range: (2000, 2200),
                 calendar: "proleptic_gregorian".to_string(),
-                color_map: HashMap::new(),
+                color_map: Default::default(),
                 ..Default::default()
             },
             lanes: vec![Lane {
@@ -703,7 +700,7 @@ mod tests {
         // #551: color_map keys are not restricted to bare idents; a
         // non-ASCII (e.g. Japanese) tag key must round-trip through
         // decompile -> parse -> lower unchanged.
-        let mut color_map = HashMap::new();
+        let mut color_map = std::collections::BTreeMap::new();
         color_map.insert("戦争".to_string(), "#c00".to_string());
         color_map.insert("dynasty".to_string(), "#3366cc".to_string());
         let ir = TimelineIr {
@@ -763,7 +760,7 @@ mod tests {
                 range_end_second: Some(0),
                 range_end_offset_minutes: None,
                 calendar: "proleptic_gregorian".to_string(),
-                color_map: HashMap::new(),
+                color_map: Default::default(),
             },
             lanes: vec![Lane {
                 id: "a".to_string(),
@@ -903,7 +900,7 @@ mod tests {
                 unit: "year".to_string(),
                 range: (0, 100),
                 calendar: "proleptic_gregorian".to_string(),
-                color_map: HashMap::new(),
+                color_map: Default::default(),
                 ..Default::default()
             },
             lanes: vec![
@@ -976,7 +973,7 @@ mod tests {
                 unit: "year".to_string(),
                 range: (0, 100),
                 calendar: "proleptic_gregorian".to_string(),
-                color_map: HashMap::new(),
+                color_map: Default::default(),
                 ..Default::default()
             },
             lanes: vec![Lane {

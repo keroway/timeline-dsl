@@ -1,5 +1,5 @@
 #[cfg(feature = "wikidata")]
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 #[cfg(feature = "wikidata")]
 use tdsl_parser::ast;
@@ -35,7 +35,7 @@ impl LoweringContext {
                     imp.policy.unwrap_or(ast::ReimportPolicy::MergeBySource),
                 );
 
-                let mut entities = HashMap::new();
+                let mut entities = BTreeMap::new();
                 let mut groups: HashMap<String, Vec<String>> = HashMap::new();
                 let mut unnamed_query_index = 0usize;
 

@@ -210,8 +210,8 @@ pub struct Meta {
     /// 使用するカレンダー体系（例: `"proleptic_gregorian"`）。
     pub calendar: String,
     /// タグ→CSS カラー文字列のマッピング（`color_map` ブロックで宣言）。
-    #[serde(default, skip_serializing_if = "std::collections::HashMap::is_empty")]
-    pub color_map: std::collections::HashMap<String, String>,
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub color_map: std::collections::BTreeMap<String, String>,
 }
 
 /// 年表のレーン（行）を表す。`lane` 宣言に対応する。

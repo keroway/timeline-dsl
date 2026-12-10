@@ -1,3 +1,5 @@
+#[cfg(feature = "wikidata")]
+use std::collections::BTreeMap;
 use std::collections::HashMap;
 
 use tdsl_parser::ast;
@@ -43,8 +45,9 @@ pub(crate) struct LoweringContext {
 
     // Import resolution state
     // import_alias -> { entity_alias -> WikidataEntity }
+    // 内側は apply が反復して IR の出力順を決めるため BTreeMap（#1084）。
     #[cfg(feature = "wikidata")]
-    pub(crate) import_entities: HashMap<String, HashMap<String, WikidataEntity>>,
+    pub(crate) import_entities: HashMap<String, BTreeMap<String, WikidataEntity>>,
     // import_alias -> { query_alias -> [entity_alias] }
     #[cfg(feature = "wikidata")]
     pub(crate) import_groups: HashMap<String, HashMap<String, Vec<String>>>,

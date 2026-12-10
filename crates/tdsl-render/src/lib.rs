@@ -126,7 +126,7 @@ mod tests {
                 unit: "year".into(),
                 range: (-300, 300),
                 calendar: "proleptic_gregorian".into(),
-                color_map: std::collections::HashMap::new(),
+                color_map: Default::default(),
                 ..Default::default()
             },
             lanes: vec![Lane {
@@ -205,7 +205,7 @@ mod tests {
                 unit: "year".into(),
                 range: (0, 500),
                 calendar: "proleptic_gregorian".into(),
-                color_map: std::collections::HashMap::new(),
+                color_map: Default::default(),
                 ..Default::default()
             },
             lanes: vec![
@@ -248,7 +248,7 @@ mod tests {
                 unit: "year".into(),
                 range: (0, 100),
                 calendar: "proleptic_gregorian".into(),
-                color_map: std::collections::HashMap::new(),
+                color_map: Default::default(),
                 ..Default::default()
             },
             lanes: vec![],
@@ -268,7 +268,7 @@ mod tests {
                 unit: "year".into(),
                 range: (0, 500),
                 calendar: "proleptic_gregorian".into(),
-                color_map: std::collections::HashMap::new(),
+                color_map: Default::default(),
                 ..Default::default()
             },
             lanes: vec![Lane {
@@ -314,7 +314,7 @@ mod tests {
                 unit: "year".into(),
                 range: (0, 500),
                 calendar: "proleptic_gregorian".into(),
-                color_map: std::collections::HashMap::new(),
+                color_map: Default::default(),
                 ..Default::default()
             },
             lanes: vec![Lane {
@@ -439,7 +439,7 @@ mod tests {
                 unit: "year".into(),
                 range: (-300, 300),
                 calendar: "proleptic_gregorian".into(),
-                color_map: std::collections::HashMap::new(),
+                color_map: Default::default(),
                 ..Default::default()
             },
             lanes: vec![Lane {
@@ -525,7 +525,7 @@ mod tests {
                 unit: "year".into(),
                 range: (1939, 1946),
                 calendar: "proleptic_gregorian".into(),
-                color_map: std::collections::HashMap::new(),
+                color_map: Default::default(),
                 ..Default::default()
             },
             lanes: vec![Lane {
@@ -643,7 +643,7 @@ mod tests {
                 unit: "year".into(),
                 range: (0, 1000),
                 calendar: "proleptic_gregorian".into(),
-                color_map: std::collections::HashMap::new(),
+                color_map: Default::default(),
                 ..Default::default()
             },
             lanes: vec![
@@ -751,7 +751,7 @@ mod tests {
                 unit: "year".into(),
                 range: (0, 500),
                 calendar: "proleptic_gregorian".into(),
-                color_map: std::collections::HashMap::new(),
+                color_map: Default::default(),
                 ..Default::default()
             },
             lanes: vec![Lane {
@@ -843,7 +843,7 @@ mod tests {
                 unit: "year".into(),
                 range: (0, 100),
                 calendar: "proleptic_gregorian".into(),
-                color_map: std::collections::HashMap::new(),
+                color_map: Default::default(),
                 ..Default::default()
             },
             lanes: vec![
@@ -953,7 +953,7 @@ mod tests {
                 unit: "year".into(),
                 range: (2020, 2025),
                 calendar: "proleptic_gregorian".into(),
-                color_map: std::collections::HashMap::new(),
+                color_map: Default::default(),
                 ..Default::default()
             },
             lanes: vec![Lane {
@@ -1046,7 +1046,7 @@ mod tests {
                 unit: "year".into(),
                 range: (2000, 2010),
                 calendar: "proleptic_gregorian".into(),
-                color_map: std::collections::HashMap::new(),
+                color_map: Default::default(),
                 ..Default::default()
             },
             lanes,
@@ -1320,7 +1320,7 @@ mod tests {
         let mut ir = sample_ir();
         ir.meta.color_map.insert("dynasty".into(), "#3366cc".into());
         let opts = RenderOptions {
-            color_map: ir.meta.color_map.clone(),
+            color_map: ir.meta.color_map.clone().into_iter().collect(),
             show_legend: true,
             ..RenderOptions::default()
         };
@@ -1360,7 +1360,7 @@ mod tests {
                 unit: "year".into(),
                 range: (-300, 300),
                 calendar: "proleptic_gregorian".into(),
-                color_map: std::collections::HashMap::new(),
+                color_map: Default::default(),
                 ..Default::default()
             },
             lanes: vec![Lane {
@@ -1433,7 +1433,7 @@ mod tests {
                 unit: "year".into(),
                 range: (-300, 300),
                 calendar: "proleptic_gregorian".into(),
-                color_map: std::collections::HashMap::new(),
+                color_map: Default::default(),
                 ..Default::default()
             },
             lanes: vec![Lane {
@@ -1526,7 +1526,7 @@ mod tests {
                 unit: "year".into(),
                 range: (0, 100),
                 calendar: "proleptic_gregorian".into(),
-                color_map: std::collections::HashMap::new(),
+                color_map: Default::default(),
                 ..Default::default()
             },
             lanes: vec![Lane {
@@ -1609,7 +1609,7 @@ mod tests {
                 unit: "year".into(),
                 range: (0, 100),
                 calendar: "proleptic_gregorian".into(),
-                color_map: std::collections::HashMap::new(),
+                color_map: Default::default(),
                 ..Default::default()
             },
             lanes: vec![Lane {
