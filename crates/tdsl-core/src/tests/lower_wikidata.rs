@@ -495,6 +495,22 @@ async fn sparql_query_over_limit_warns_and_keeps_first_in_qid_string_order() {
     // 文字列順で末尾の Q9 が落ちる。
     assert!(!expected.iter().any(|q| q == "Q9"));
     assert_eq!(labels, expected);
+
+    // IR 側: 残った項目の出典と、import の記録も同じ 50 件になる。
+    let sources: Vec<(Option<&str>, Option<&str>)> = ir
+        .items
+        .iter()
+        .map(|item| match item {
+            ir::Item::Span { source, origin, .. } => (source.as_deref(), origin.as_deref()),
+            other => panic!("expected span, got: {other:?}"),
+        })
+        .collect();
+    for ((source, origin), qid) in sources.iter().zip(&expected) {
+        assert_eq!(*source, Some(format!("wd:{qid}").as_str()));
+        assert_eq!(*origin, Some("wikidata"));
+    }
+    let imported: Vec<&str> = ir.imports.iter().map(|r| r.qid.as_str()).collect();
+    assert_eq!(imported, expected);
 }
 
 #[tokio::test]
