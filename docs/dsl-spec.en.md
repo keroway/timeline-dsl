@@ -347,6 +347,8 @@ apply dynasty_span to dynasties {
 
 The properties available in a template are the same as in a `map` block (`lane`, `start`, `end`, `time`, `label`, `tags`, `filter`). Inside `apply`, only `lane` can be overridden.
 
+`apply` generates items in the string order of import keys (the `entity` alias, or the lowercase QID when omitted and for `query` results), not in declaration order.
+
 Complete sample: [`examples/template_apply_example.tdsl`](../examples/template_apply_example.tdsl)
 
 ### Expressions

@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **同じ入力でも IR の出力順が実行ごとに変わりえたのを修正**: `apply` は import キー（`entity` の alias、省略時と `query` の結果は小文字の QID）の文字列順で item を生成し、`meta.color_map` はキー順で直列化する。JSON の形は変わらない。**Rust API の変更**: `tdsl_core::ir::Meta::color_map` の型が `HashMap` から `BTreeMap` になった（#1084）
 - **`query` import が 50 件を超える結果を無警告で切り捨てていたのを修正**: 超過時は取得件数・上限・import 名を含む警告を出す。残るのは従来どおり QID の文字列順で先頭の 50 件で、この挙動を `docs/dsl-spec.md` に明記した（#1085）
 - **ドキュメントが案内する GitHub Actions の参照を、存在するタグに修正**: README（en / ja）と `docs/ci-integration.md` は `uses: keroway/timeline-dsl@v1` を案内していたが、`v1` というタグは存在せず action を解決できなかった。完全な版番号（`@v3.0.1`）の案内に改め、メジャー版だけの移動タグは提供しないことを明記した。版番号の更新漏れは `scripts/check-action-ref.sh` を CI で実行して検出する（#1067）
 - **`docs/ci-integration.md` の PR プレビュー例が、`.tdsl` を複数変更した PR で動かなかった問題を修正**: 変更ファイルの一覧を改行区切りのまま `$GITHUB_OUTPUT` と action の `file`（1ファイルのみ）に渡していた。一覧を JSON 配列で出力し `matrix` で1ファイルずつレンダリングする例に改め、`run:` 内の `${{ github.base_ref }}` の直接展開も `env:` 経由にした（#1070）

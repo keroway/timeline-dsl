@@ -28,7 +28,7 @@ impl LoweringContext {
                         .color_map
                         .iter()
                         .cloned()
-                        .collect::<std::collections::HashMap<_, _>>();
+                        .collect::<std::collections::BTreeMap<_, _>>();
                     let (
                         range_yy,
                         range_start_month,

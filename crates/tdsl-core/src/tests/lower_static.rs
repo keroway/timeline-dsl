@@ -772,6 +772,27 @@ fn lower_color_map_serializes_to_json() {
 }
 
 #[test]
+fn lower_color_map_serializes_in_key_order() {
+    // #1084: JSON のキー順は宣言順や HashMap の反復順ではなくキー順に固定する。
+    let src = r##"
+        timeline "T" {
+            color_map {
+                h: "#000008"; c: "#000003"; f: "#000006"; a: "#000001";
+                g: "#000007"; b: "#000002"; e: "#000005"; d: "#000004";
+            }
+        }
+    "##;
+    let file = tdsl_parser::parse(src).unwrap();
+    let ir = lower::lower_static(&file).unwrap();
+    let json = serde_json::to_string(&ir).unwrap();
+    let expected = concat!(
+        r##""color_map":{"a":"#000001","b":"#000002","c":"#000003","d":"#000004","##,
+        r##""e":"#000005","f":"#000006","g":"#000007","h":"#000008"}"##,
+    );
+    assert!(json.contains(expected), "unexpected key order: {json}");
+}
+
+#[test]
 fn lower_static_duplicate_template_is_error() {
     let src = r#"
         timeline "Test" { unit year; range 0..100; }

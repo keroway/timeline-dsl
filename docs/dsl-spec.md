@@ -415,6 +415,8 @@ apply dynasty_span to dynasties {
 
 テンプレートに使えるプロパティは `map` ブロックと同じ（`lane`, `start`, `end`, `time`, `label`, `tags`, `filter`）。`apply` 内では `lane` の上書きのみ可能。
 
+`apply` が生成する item の順序は import キー（`entity` の alias、省略時と `query` の結果は小文字の QID）の文字列順で、宣言順ではない。
+
 完全なサンプル: [`examples/template_apply_example.tdsl`](../examples/template_apply_example.tdsl)
 
 ### 式（Expression）

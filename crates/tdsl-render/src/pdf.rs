@@ -729,7 +729,7 @@ mod tests {
                 unit: "year".into(),
                 range: (-300, 300),
                 calendar: "proleptic_gregorian".into(),
-                color_map: std::collections::HashMap::new(),
+                color_map: Default::default(),
                 ..Default::default()
             },
             lanes: vec![Lane {
@@ -969,7 +969,7 @@ mod tests {
                 unit: "year".into(),
                 range: (0, 100),
                 calendar: "proleptic_gregorian".into(),
-                color_map: std::collections::HashMap::new(),
+                color_map: Default::default(),
                 ..Default::default()
             },
             lanes: vec![],

@@ -25,7 +25,7 @@ fn validate_warns_on_bad_range() {
             unit: "year".into(),
             range: (100, 0),
             calendar: "proleptic_gregorian".into(),
-            color_map: std::collections::HashMap::new(),
+            color_map: Default::default(),
             ..Default::default()
         },
         lanes: vec![],
@@ -45,7 +45,7 @@ fn validate_warns_on_span_start_gt_end() {
             unit: "year".into(),
             range: (0, 1000),
             calendar: "proleptic_gregorian".into(),
-            color_map: std::collections::HashMap::new(),
+            color_map: Default::default(),
             ..Default::default()
         },
         lanes: vec![ir::Lane {
@@ -104,7 +104,7 @@ fn validate_warns_on_event_range_start_gt_end() {
             unit: "year".into(),
             range: (0, 1000),
             calendar: "proleptic_gregorian".into(),
-            color_map: std::collections::HashMap::new(),
+            color_map: Default::default(),
             ..Default::default()
         },
         lanes: vec![ir::Lane {
@@ -214,7 +214,7 @@ fn validate_no_warning_on_valid_span() {
             unit: "year".into(),
             range: (0, 1000),
             calendar: "proleptic_gregorian".into(),
-            color_map: std::collections::HashMap::new(),
+            color_map: Default::default(),
             ..Default::default()
         },
         lanes: vec![ir::Lane {

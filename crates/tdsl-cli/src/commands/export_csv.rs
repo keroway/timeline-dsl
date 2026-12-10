@@ -278,7 +278,6 @@ fn item_to_row(item: &Item) -> [String; 13] {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::collections::HashMap;
     use tdsl_core::ir::{Lane, Meta, TimelineIr};
 
     fn sample_ir() -> TimelineIr {
@@ -288,7 +287,7 @@ mod tests {
                 unit: "year".to_string(),
                 range: (-300, 2000),
                 calendar: "proleptic_gregorian".to_string(),
-                color_map: HashMap::new(),
+                color_map: Default::default(),
                 ..Default::default()
             },
             lanes: vec![Lane {
@@ -500,7 +499,7 @@ mod tests {
                 unit: "second".to_string(),
                 range: (2024, 2024),
                 calendar: "proleptic_gregorian".to_string(),
-                color_map: HashMap::new(),
+                color_map: Default::default(),
                 ..Default::default()
             },
             lanes: vec![Lane {
@@ -613,7 +612,7 @@ mod tests {
                 unit: "year".to_string(),
                 range: (2000, 2100),
                 calendar: "proleptic_gregorian".to_string(),
-                color_map: HashMap::new(),
+                color_map: Default::default(),
                 ..Default::default()
             },
             lanes: vec![Lane {
@@ -769,7 +768,7 @@ mod tests {
                 unit: "year".to_string(),
                 range: (2000, 2100),
                 calendar: "proleptic_gregorian".to_string(),
-                color_map: HashMap::new(),
+                color_map: Default::default(),
                 ..Default::default()
             },
             lanes: vec![Lane {
@@ -851,7 +850,7 @@ mod tests {
                 unit: "year".to_string(),
                 range: (2000, 2030),
                 calendar: "proleptic_gregorian".to_string(),
-                color_map: HashMap::new(),
+                color_map: Default::default(),
                 ..Default::default()
             },
             lanes: vec![Lane {

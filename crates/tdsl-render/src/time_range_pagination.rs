@@ -398,7 +398,7 @@ mod tests {
             unit: "year".into(),
             range: (start, end),
             calendar: "proleptic_gregorian".into(),
-            color_map: std::collections::HashMap::new(),
+            color_map: Default::default(),
             ..Default::default()
         }
     }
