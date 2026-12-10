@@ -1,0 +1,39 @@
+---
+source: crates/tdsl-core/src/tests/lower_wikidata.rs
+expression: "serde_json::json!({\n    \"item_count\": ir.items.len(), \"first_item\": ir.items.first(),\n    \"last_item\": ir.items.last(), \"import_count\": ir.imports.len(),\n    \"first_import\": ir.imports.first(), \"source_count\": ir.sources.len(),\n    \"first_source\": ir.sources.first(),\n})"
+---
+{
+  "first_import": {
+    "mapped_to": "span:q1:0",
+    "qid": "Q1",
+    "source": "wikidata"
+  },
+  "first_item": {
+    "end": 1,
+    "id": "span:q1:0",
+    "label": "Q1",
+    "lane": "dynasty",
+    "origin": "wikidata",
+    "source": "wd:Q1",
+    "start": 0,
+    "type": "span"
+  },
+  "first_source": {
+    "id": "wd:Q1",
+    "license": "CC0",
+    "provider": "wikidata"
+  },
+  "import_count": 50,
+  "item_count": 50,
+  "last_item": {
+    "end": 1,
+    "id": "span:q8:0",
+    "label": "Q8",
+    "lane": "dynasty",
+    "origin": "wikidata",
+    "source": "wd:Q8",
+    "start": 0,
+    "type": "span"
+  },
+  "source_count": 50
+}

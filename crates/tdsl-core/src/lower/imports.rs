@@ -57,7 +57,16 @@ impl LoweringContext {
                                 Ok(mut qids) => {
                                     qids.sort();
                                     qids.dedup();
+                                    // 黙って欠落させない（#1085）。残すのは QID 文字列順の先頭。
                                     if qids.len() > MAX_IMPORT_QUERY_RESULTS {
+                                        let query_name = alias
+                                            .as_deref()
+                                            .map(|a| format!(" '{a}'"))
+                                            .unwrap_or_default();
+                                        self.warnings.push(format!(
+                                            "import '{import_alias}': query{query_name} returned {} entities, exceeding the limit of {MAX_IMPORT_QUERY_RESULTS}; only the first {MAX_IMPORT_QUERY_RESULTS} in QID string order are imported",
+                                            qids.len()
+                                        ));
                                         qids.truncate(MAX_IMPORT_QUERY_RESULTS);
                                     }
 

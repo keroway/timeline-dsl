@@ -238,6 +238,8 @@ import wikidata as wd {
 | `policy field_priority { ... }` | Per-field merge strategy |
 | `as <alias>` | Alias for the import block or entity |
 
+**`query` result limit**: Each `query` imports at most 50 entities. If it returns more than 50 unique QIDs, a warning is emitted and only the first 50 in **QID string order** are imported (for example, `Q1000` comes before `Q2`). A SPARQL `ORDER BY` does not affect which 50 are kept. To control the selection, narrow the query to 50 or fewer results with conditions or `LIMIT`.
+
 #### Re-import policies
 
 | Policy | Behavior |
