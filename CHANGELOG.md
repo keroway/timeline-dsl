@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **`import-csv` が CSV の値の一部を無警告で捨てていたのを修正**: 行の `type` が使わない時刻列（`span` / `event_range` の `time`、`event` の `start` / `end`）に値があると、行番号と列名を示すエラーで終了する。未知の列名は従来どおり取り込まないが、列名を stderr に警告する（#1090）
 - **`render` が範囲外の数値オプションを受理して壊れた画像を出力していたのを修正**: `--png-scale` の 0・負値・非有限値と `--dpi 0` は 1x1 の PNG を出して正常終了していた。`--scale` / `--lane-height` / `--png-scale` は有限かつ正、`--left-gutter` / `--top-margin` は有限かつ 0 以上、`--dpi` は 1 以上でない場合にエラーで終了し、出力ファイルを作らない。GitHub Actions composite action の `scale` 入力にも同じ検証が効く（#1089）
 - **同じ入力でも IR の出力順が実行ごとに変わりえたのを修正**: `apply` は import キー（`entity` の alias、省略時と `query` の結果は小文字の QID）の文字列順で item を生成し、`meta.color_map` はキー順で直列化する。JSON の形は変わらない。**Rust API の変更**: `tdsl_core::ir::Meta::color_map` の型が `HashMap` から `BTreeMap` になった（#1084）
 - **`query` import が 50 件を超える結果を無警告で切り捨てていたのを修正**: 超過時は取得件数・上限・import 名を含む警告を出す。残るのは従来どおり QID の文字列順で先頭の 50 件で、この挙動を `docs/dsl-spec.md` に明記した（#1085）

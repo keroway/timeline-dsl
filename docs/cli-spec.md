@@ -622,6 +622,10 @@ tdsl import-csv [OPTIONS] <CSV>
 
 `source` / `origin` / `note` / `link` / `color` はいずれも独立して任意（旧8列・旧10列形式の CSV も
 引き続き受理される）。
+上の表にない列名（`colour` や `Note` のような綴り・大文字小文字の違いを含む）は取り込まず、
+列名を示す警告を stderr に出して処理を続けます（#1090）。
+行の `type` が使わない時刻列（`span` / `event_range` の `time`、`event` の `start` / `end`）は
+空欄にする必要があり、値があれば CSV 行番号と列名を示すエラーになります（#1090）。
 `origin=wikidata` の行は `source` が `wd:Q<id>` 形式であることを必須とし（#608 provenance 契約）、
 不整合は CSV 行番号付きのエラーで拒否されます（silent に破棄しない）。
 `wd:Q…` ソースで `origin` が `wikidata` 以外（または空欄）の場合は、static provenance としてそのまま保持されます（書き換えない）。
