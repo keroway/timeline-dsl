@@ -173,6 +173,19 @@ SIZE_2X=$(wc -c < "$TMP_DIR/china_2x.png")
 [ "$SIZE_2X" -gt "$SIZE_96" ] \
   || { echo "FAIL: 2x scale PNG ($SIZE_2X bytes) should be larger than default PNG ($SIZE_96 bytes)"; exit 1; }
 
+# ---- tdsl render --color-map (#1091) -----------------------------------------
+echo "[e2e] render: --color-map applies a CSS color keyword"
+cargo run -q -p tdsl-cli -- render examples/china_dynasties.tdsl --format svg --color-map "dynasty=rebeccapurple" --show-legend --output "$TMP_DIR/color_map.svg"
+grep -Fq "rebeccapurple" "$TMP_DIR/color_map.svg"
+
+echo "[e2e] render: --color-map rejects an invalid color"
+if cargo run -q -p tdsl-cli -- render examples/china_dynasties.tdsl --format svg --color-map "dynasty=#zzz" --output "$TMP_DIR/color_map_bad.svg" 2>"$TMP_DIR/color_map_bad.err"; then
+  echo "FAIL: invalid --color-map color should be rejected"
+  exit 1
+fi
+grep -Fq "Invalid color '#zzz'" "$TMP_DIR/color_map_bad.err"
+test ! -e "$TMP_DIR/color_map_bad.svg"
+
 # ---- tdsl render --format pdf (svg2pdf vector PDF) ---------------------------
 echo "[e2e] render: --format pdf outputs a valid vector PDF file"
 cargo run -q -p tdsl-cli -- render examples/china_dynasties.tdsl --format pdf --output "$TMP_DIR/china.pdf"

@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **`render --color-map` の色検証が `color_map` ブロックと食い違っていたのを修正**: 4 桁・8 桁の hex と CSS 色キーワードは警告を出して捨て、`#zzz` のような不正な hex は受理していた。`color_map` と同じ形式を受理し、それ以外は警告して継続するのをやめてエラーで終了する。**挙動変更**: 不正な値を含む呼び出しはこれまで成功していたが失敗するようになる（#1091）
 - **`import-csv` が CSV の値の一部を無警告で捨てていたのを修正**: 行の `type` が使わない時刻列（`span` / `event_range` の `time`、`event` の `start` / `end`）に値があると、行番号と列名を示すエラーで終了する。未知の列名は従来どおり取り込まないが、列名を stderr に警告する（#1090）
 - **`render` が範囲外の数値オプションを受理して壊れた画像を出力していたのを修正**: `--png-scale` の 0・負値・非有限値と `--dpi 0` は 1x1 の PNG を出して正常終了していた。`--scale` / `--lane-height` / `--png-scale` は有限かつ正、`--left-gutter` / `--top-margin` は有限かつ 0 以上、`--dpi` は 1 以上でない場合にエラーで終了し、出力ファイルを作らない。GitHub Actions composite action の `scale` 入力にも同じ検証が効く（#1089）
 - **同じ入力でも IR の出力順が実行ごとに変わりえたのを修正**: `apply` は import キー（`entity` の alias、省略時と `query` の結果は小文字の QID）の文字列順で item を生成し、`meta.color_map` はキー順で直列化する。JSON の形は変わらない。**Rust API の変更**: `tdsl_core::ir::Meta::color_map` の型が `HashMap` から `BTreeMap` になった（#1084）

@@ -21,7 +21,9 @@ fn validate_link(link: &Option<String>) -> Result<Option<String>, LoweringError>
     }
 }
 
-fn is_safe_color_value(value: &str) -> bool {
+/// 色指定として受理する値か（hex 3・4・6・8 桁、または単純な CSS 色キーワード）。
+/// lowering・renderer・CLI `--color-map` が共有する唯一の判定（#1091）。
+pub fn is_safe_color_value(value: &str) -> bool {
     let value = value.trim();
     if value.is_empty() {
         return false;
