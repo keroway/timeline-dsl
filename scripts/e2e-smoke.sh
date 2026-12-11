@@ -455,7 +455,7 @@ test -s "$TMP_DIR/csv_out.tdsl"
 echo "[e2e] import-csv: unknown header warns on stderr"
 printf 'lane,type,start,end,time,label,tags,id,colour\na,event,,,2020,E,,,#ff0000\n' >"$TMP_DIR/unknown_header.csv"
 cargo run -q -p tdsl-cli -- import-csv "$TMP_DIR/unknown_header.csv" >/dev/null 2>"$TMP_DIR/unknown_header.err"
-grep -Fq 'CSV header `colour` is unknown' "$TMP_DIR/unknown_header.err"
+grep -Fq "CSV header \`colour\` is unknown" "$TMP_DIR/unknown_header.err"
 
 # ---- tdsl export-csv (IR -> CSV, symmetric with import-csv) ------------------
 echo "[e2e] export-csv: .tdsl source to stdout with header"
