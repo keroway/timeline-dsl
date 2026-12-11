@@ -84,6 +84,22 @@ pub(crate) fn cmd_render(
     do_render(input, output, opts)
 }
 
+fn require_positive(flag: &str, value: f64) -> Result<(), String> {
+    if value.is_finite() && value > 0.0 {
+        Ok(())
+    } else {
+        Err(format!("{flag} must be a finite number > 0 (got {value})"))
+    }
+}
+
+fn require_non_negative(flag: &str, value: f64) -> Result<(), String> {
+    if value.is_finite() && value >= 0.0 {
+        Ok(())
+    } else {
+        Err(format!("{flag} must be a finite number >= 0 (got {value})"))
+    }
+}
+
 fn do_render(
     input: &std::path::Path,
     output: Option<&std::path::Path>,
@@ -115,6 +131,19 @@ fn do_render(
         chart_pagination,
         chart_pagination_range,
     } = opts;
+
+    // #1089: reject out-of-range numbers up front. Left unchecked, they saturate
+    // to a 1x1 PNG or yield a mirrored / negative-sized SVG with exit code 0.
+    require_positive("--scale", scale)?;
+    require_positive("--lane-height", lane_height)?;
+    require_non_negative("--left-gutter", left_gutter)?;
+    require_non_negative("--top-margin", top_margin)?;
+    if let Some(factor) = png_scale {
+        require_positive("--png-scale", factor)?;
+    }
+    if dpi == Some(0) {
+        return Err("--dpi must be >= 1".to_string());
+    }
 
     // #660 (ADR-0005 D2): --chart-pagination is validated before any rendering
     // work happens, mirroring the --pdf-pagination "explicit error, not a
