@@ -1830,3 +1830,75 @@ fn decompile_warns_on_invalid_lane_id_in_ir() {
         "expected W212 warning on stderr, got: {stderr}"
     );
 }
+
+#[test]
+fn render_rejects_out_of_range_numeric_options_without_writing_output() {
+    let example = repo_path("examples/china_dynasties.tdsl");
+    let cases = [
+        ("png", "--png-scale=0"),
+        ("png", "--png-scale=-1"),
+        ("png", "--png-scale=NaN"),
+        ("png", "--png-scale=inf"),
+        ("png", "--dpi=0"),
+        ("svg", "--scale=0"),
+        ("svg", "--scale=-5"),
+        ("svg", "--scale=NaN"),
+        ("svg", "--lane-height=0"),
+        ("svg", "--left-gutter=-1"),
+        ("svg", "--top-margin=-1"),
+        ("svg", "--top-margin=inf"),
+    ];
+    for (format, arg) in cases {
+        let output = unique_temp(&format!("invalid_numeric.{format}"));
+        let out = tdsl_bin()
+            .arg("render")
+            .arg(&example)
+            .args(["--format", format, arg, "--output"])
+            .arg(&output)
+            .output()
+            .expect("failed to run tdsl render");
+        let flag = arg.split('=').next().unwrap_or(arg);
+        let stderr = String::from_utf8_lossy(&out.stderr);
+
+        assert!(!out.status.success(), "{arg} must fail");
+        assert!(stderr.contains(flag), "{arg}: unexpected stderr: {stderr}");
+        assert!(!output.exists(), "{arg} must not write an output file");
+    }
+}
+
+#[test]
+fn render_watch_rejects_invalid_png_options() {
+    let example = repo_path("examples/china_dynasties.tdsl");
+    // Without --output, a regression fails on "--watch requires --output"
+    // instead of hanging in the watch loop.
+    for arg in ["--png-scale=0", "--dpi=0"] {
+        let out = tdsl_bin()
+            .arg("render")
+            .arg(&example)
+            .args(["--watch", "--format", "svg", arg])
+            .output()
+            .expect("failed to run tdsl render");
+        let flag = arg.split('=').next().unwrap_or(arg);
+        let stderr = String::from_utf8_lossy(&out.stderr);
+
+        assert!(!out.status.success(), "{arg} must fail");
+        assert!(stderr.contains(flag), "{arg}: unexpected stderr: {stderr}");
+    }
+}
+
+#[test]
+fn render_accepts_zero_left_gutter_and_top_margin() {
+    let example = repo_path("examples/china_dynasties.tdsl");
+    let out = tdsl_bin()
+        .arg("render")
+        .arg(&example)
+        .args(["--format", "svg", "--left-gutter=0", "--top-margin=0"])
+        .output()
+        .expect("failed to run tdsl render");
+
+    assert!(
+        out.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+}
