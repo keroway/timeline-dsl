@@ -228,6 +228,10 @@ fn is_valid_ident(input: &str) -> bool {
     chars.all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
 }
 
+fn unknown_headers<'a>(headers: &'a csv::StringRecord, known: &[&str]) -> Vec<&'a str> {
+    headers.iter().filter(|h| !known.contains(h)).collect()
+}
+
 pub(crate) fn parse_csv_items(path: &std::path::Path) -> Result<Vec<ImportedCsvItem>, String> {
     let mut reader = csv::ReaderBuilder::new()
         .trim(csv::Trim::Headers)
@@ -248,14 +252,18 @@ pub(crate) fn parse_csv_items(path: &std::path::Path) -> Result<Vec<ImportedCsvI
     }
     // #608/#902: source/origin/note/link/color は任意列だが、重複ヘッダは
     // (既存の必須列も含め) 一律に拒否する。
-    for key in required
-        .iter()
-        .chain(["source", "origin", "note", "link", "color"].iter())
-    {
+    let optional = ["source", "origin", "note", "link", "color"];
+    for key in required.iter().chain(optional.iter()) {
         let count = headers.iter().filter(|h| h == key).count();
         if count > 1 {
             return Err(format!("CSV header `{key}` is duplicated"));
         }
+    }
+    // #1090: 未知の列は取り込まない。余分な列を持つ CSV を壊さないためエラーにはせず、
+    // 列名の綴り誤り（`colour` 等）に気付けるよう警告する。
+    let known: Vec<&str> = required.iter().chain(optional.iter()).copied().collect();
+    for name in unknown_headers(&headers, &known) {
+        eprintln!("warning: CSV header `{name}` is unknown; its values are ignored");
     }
     let has_source_column = headers.iter().any(|h| h == "source");
     let has_origin_column = headers.iter().any(|h| h == "origin");
@@ -337,6 +345,17 @@ pub(crate) fn parse_csv_items(path: &std::path::Path) -> Result<Vec<ImportedCsvI
                 )
             })
         };
+
+        // #1090: 行の type が使わない時刻列に値があれば、読み捨てずにエラーにする。
+        let unused: &[(&str, &str)] = match item_type {
+            CsvItemType::Span | CsvItemType::EventRange => &[("time", &time_raw)],
+            CsvItemType::Event => &[("start", &start_raw), ("end", &end_raw)],
+        };
+        if let Some((field, raw)) = unused.iter().find(|(_, raw)| !raw.is_empty()) {
+            return Err(format!(
+                "CSV row {row_no}: {field} must be empty for type `{row_type}` (got `{raw}`)"
+            ));
+        }
 
         // #898: span / event_range の end 列は継続中を表す文字列 `now` を明示的に受理する
         // （grammar.pest の `open_ended_time_value` が end 位置専用で `now_kw` を許すのと対称）。
@@ -648,6 +667,34 @@ incidents,event_range,1175,1180,,黒霧戦争,war|fictional,range:black_mist\n",
         assert_eq!(items[1].item_type, CsvItemType::Event);
         assert_eq!(items[2].item_type, CsvItemType::EventRange);
         assert_eq!(items[0].tags, vec!["dynasty", "fictional"]);
+    }
+
+    #[test]
+    fn parse_csv_items_rejects_time_columns_unused_by_row_type() {
+        // #1090: 型に合わない時刻列の値は、内容の正否を問わず拒否する。
+        for (row, field) in [
+            ("a,span,2000,2005,1234,S,,", "time"),
+            ("a,event_range,2000,2005,abc,R,,", "time"),
+            ("a,event,2000,,1999,E,,", "start"),
+            ("a,event,,now,1999,E,,", "end"),
+        ] {
+            let path = write_temp_csv(&format!("lane,type,start,end,time,label,tags,id\n{row}\n"));
+            let err = parse_csv_items(&path).unwrap_err();
+            std::fs::remove_file(path).ok();
+            assert!(
+                err.contains(&format!("CSV row 2: {field} must be empty")),
+                "{row}: {err}"
+            );
+        }
+    }
+
+    #[test]
+    fn unknown_headers_lists_only_unrecognized_columns() {
+        let headers = csv::StringRecord::from(vec!["lane", "colour", "Note", "note"]);
+        assert_eq!(
+            unknown_headers(&headers, &["lane", "note"]),
+            vec!["colour", "Note"]
+        );
     }
 
     #[test]
