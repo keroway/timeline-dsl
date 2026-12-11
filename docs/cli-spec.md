@@ -454,7 +454,7 @@ tdsl render [OPTIONS] <FILE>
 | `--offline` | Wikidata フェッチをスキップ | — |
 | `--no-cache` | ローカルキャッシュをバイパス | — |
 | `--cache-ttl <CACHE_TTL>` | キャッシュ有効期限（秒） | `86400`（24h）|
-| `--color-map <COLOR_MAP>` | タグ→色マッピング（例: `war=#cc0000,dynasty=#3366cc`） | — |
+| `--color-map <COLOR_MAP>` | タグ→色マッピング（例: `war=#cc0000,dynasty=#3366cc`）。`color_map` ブロックの値を上書きする。色は hex（`#RGB` / `#RGBA` / `#RRGGBB` / `#RRGGBBAA`）または単純な CSS 色キーワード。それ以外はエラーで終了し、出力ファイルを作らない | — |
 | `--orientation <ORIENTATION>` | 時間軸方向（`horizontal` / `vertical`） | `horizontal` |
 | `--grid <GRID>` | 補助グリッド線（`none` / `decade` / `year` / `month`）。`none` でグリッド無効（デフォルト）。`decade` = 10年ごと、`year` = 1年ごと、`month` = 月ごとの薄い補助線を描画 | `none` |
 | `--layout-style <LAYOUT_STYLE>` | 高レベルレイアウトスタイル（`timeline` / `group-bands` / `gantt` / `zigzag`）。`--orientation` と直交。`timeline` = 通常レイアウト（デフォルト）。`group-bands` = レーンの `group` が連続する箇所に背景帯を描画（#543）。`gantt` = 月単位グリッドを強調表示（`--grid` 未指定時は自動で月グリッド相当を強制）し、`span` / `event_range` のバーに開始〜終了日の期間ラベルを常時表示するプロジェクト管理向けスタイル。同一レーン内で近接するラベルは自動的にスタッキングされ重なりを回避する（#564）。`zigzag` = レーン内アイテムを開始時刻順に上下交互に配置（#565）。レーン数が 2 以下のときのみ有効。それ以上の場合は描画前に明示的なエラーを返す（フォールバックしない）。この検査はタイムライン全体のレーン数に対して行われ、`--chart-pagination` によるレーン分割では回避できない（#978）。`gantt` / `zigzag` はいずれも #549（バーの重なり回避サブ行スタッキング）とは異なるレイアウト軸であり、`zigzag` は特に #549 と互いに排他 | `timeline` |

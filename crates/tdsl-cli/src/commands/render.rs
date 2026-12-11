@@ -509,11 +509,10 @@ fn parse_color_map(raw: &str) -> Result<std::collections::HashMap<String, String
             .ok_or_else(|| format!("Invalid color-map entry (expected tag=color): {pair}"))?;
         let tag = tag.trim().to_string();
         let color = color.trim().to_string();
-        if !color.starts_with('#') || (color.len() != 4 && color.len() != 7) {
-            eprintln!(
-                "Warning: color '{color}' for tag '{tag}' is not a valid hex color (#RGB or #RRGGBB); skipping"
-            );
-            continue;
+        if !tdsl_core::lower::is_safe_color_value(&color) {
+            return Err(format!(
+                "Invalid color '{color}' for tag '{tag}' in --color-map (expected #RGB, #RGBA, #RRGGBB, #RRGGBBAA or a CSS color keyword)"
+            ));
         }
         map.insert(tag, color);
     }
@@ -577,4 +576,25 @@ pub(crate) fn write_render_binary(
             .map_err(|e| format!("Failed to write to stdout: {e}"))?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::parse_color_map;
+
+    #[test]
+    fn color_map_accepts_every_documented_form() {
+        for color in ["#abc", "#abcd", "#aabbcc", "#aabbccdd", "rebeccapurple"] {
+            let map = parse_color_map(&format!("war={color}")).expect(color);
+            assert_eq!(map.get("war").map(String::as_str), Some(color));
+        }
+    }
+
+    #[test]
+    fn color_map_rejects_invalid_color() {
+        for color in ["#zzz", "#12345", "", "url(x)"] {
+            let err = parse_color_map(&format!("war={color}")).expect_err(color);
+            assert!(err.contains("war"), "{err}");
+        }
+    }
 }
