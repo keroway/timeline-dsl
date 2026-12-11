@@ -1867,6 +1867,26 @@ fn render_rejects_out_of_range_numeric_options_without_writing_output() {
 }
 
 #[test]
+fn render_watch_rejects_invalid_png_options() {
+    let example = repo_path("examples/china_dynasties.tdsl");
+    // Without --output, a regression fails on "--watch requires --output"
+    // instead of hanging in the watch loop.
+    for arg in ["--png-scale=0", "--dpi=0"] {
+        let out = tdsl_bin()
+            .arg("render")
+            .arg(&example)
+            .args(["--watch", "--format", "svg", arg])
+            .output()
+            .expect("failed to run tdsl render");
+        let flag = arg.split('=').next().unwrap_or(arg);
+        let stderr = String::from_utf8_lossy(&out.stderr);
+
+        assert!(!out.status.success(), "{arg} must fail");
+        assert!(stderr.contains(flag), "{arg}: unexpected stderr: {stderr}");
+    }
+}
+
+#[test]
 fn render_accepts_zero_left_gutter_and_top_margin() {
     let example = repo_path("examples/china_dynasties.tdsl");
     let out = tdsl_bin()

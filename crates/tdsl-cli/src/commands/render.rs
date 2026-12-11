@@ -56,6 +56,9 @@ pub(crate) fn cmd_render(
     watch: bool,
     opts: RenderCliOptions<'_>,
 ) -> Result<(), String> {
+    // Before the watch branch: watch mode drops dpi / png_scale.
+    validate_numeric_options(&opts)?;
+
     if watch {
         if opts.chart_pagination.is_some() {
             return Err("--chart-pagination is not supported with --watch".to_string());
@@ -82,6 +85,22 @@ pub(crate) fn cmd_render(
     }
 
     do_render(input, output, opts)
+}
+
+/// #1089: reject out-of-range numbers up front. Left unchecked, they saturate
+/// to a 1x1 PNG or yield a mirrored / negative-sized SVG with exit code 0.
+fn validate_numeric_options(opts: &RenderCliOptions<'_>) -> Result<(), String> {
+    require_positive("--scale", opts.scale)?;
+    require_positive("--lane-height", opts.lane_height)?;
+    require_non_negative("--left-gutter", opts.left_gutter)?;
+    require_non_negative("--top-margin", opts.top_margin)?;
+    if let Some(factor) = opts.png_scale {
+        require_positive("--png-scale", factor)?;
+    }
+    if opts.dpi == Some(0) {
+        return Err("--dpi must be >= 1".to_string());
+    }
+    Ok(())
 }
 
 fn require_positive(flag: &str, value: f64) -> Result<(), String> {
@@ -131,19 +150,6 @@ fn do_render(
         chart_pagination,
         chart_pagination_range,
     } = opts;
-
-    // #1089: reject out-of-range numbers up front. Left unchecked, they saturate
-    // to a 1x1 PNG or yield a mirrored / negative-sized SVG with exit code 0.
-    require_positive("--scale", scale)?;
-    require_positive("--lane-height", lane_height)?;
-    require_non_negative("--left-gutter", left_gutter)?;
-    require_non_negative("--top-margin", top_margin)?;
-    if let Some(factor) = png_scale {
-        require_positive("--png-scale", factor)?;
-    }
-    if dpi == Some(0) {
-        return Err("--dpi must be >= 1".to_string());
-    }
 
     // #660 (ADR-0005 D2): --chart-pagination is validated before any rendering
     // work happens, mirroring the --pdf-pagination "explicit error, not a
