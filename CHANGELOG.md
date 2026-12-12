@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **`filter` の否定が、指定言語のラベルを持たないエンティティを通していたのを修正**: `!(label@fr contains "Han")` は fr ラベルの無いエンティティで true になり、`filter label@fr contains ""` も否定なしで true だった。ラベル欠落の文字列マッチは「不明」として扱い、`!` を付けても除外される。`&&` / `||` は他方の項だけで結果が決まる場合に限りその結果になる。**挙動変更**: この挙動に依存していた `.tdsl` は生成される item が減る（#1097）
 - **`render --color-map` の色検証が `color_map` ブロックと食い違っていたのを修正**: 4 桁・8 桁の hex と CSS 色キーワードは警告を出して捨て、`#zzz` のような不正な hex は受理していた。`color_map` と同じ形式を受理し、それ以外は警告して継続するのをやめてエラーで終了する。**挙動変更**: 不正な値を含む呼び出しはこれまで成功していたが失敗するようになる（#1091）
 - **`import-csv` が CSV の値の一部を無警告で捨てていたのを修正**: 行の `type` が使わない時刻列（`span` / `event_range` の `time`、`event` の `start` / `end`）に値があると、行番号と列名を示すエラーで終了する。未知の列名は従来どおり取り込まないが、列名を stderr に警告する（#1090）
 - **`render` が範囲外の数値オプションを受理して壊れた画像を出力していたのを修正**: `--png-scale` の 0・負値・非有限値と `--dpi 0` は 1x1 の PNG を出して正常終了していた。`--scale` / `--lane-height` / `--png-scale` は有限かつ正、`--left-gutter` / `--top-margin` は有限かつ 0 以上、`--dpi` は 1 以上でない場合にエラーで終了し、出力ファイルを作らない。GitHub Actions composite action の `scale` 入力にも同じ検証が効く（#1089）

@@ -311,7 +311,7 @@ filter label@en startswith "Han";         // only entities whose label starts wi
 filter !(label@en contains "candidate");  // only entities whose label does not contain "candidate"
 ```
 
-`label@<lang>` accepts any language code. Entities that have no label in the specified language evaluate to `false` (excluded) — there is no silent fallback.
+`label@<lang>` accepts any language code. A string match against an entity that has no label in the specified language is "unknown" — there is no silent fallback. It stays unknown under `!`, and an entity whose whole `filter` expression is unknown is excluded. With `&&` / `||`, the result is determined only when the other operand alone decides it (unknown `||` true is true, unknown `&&` false is false, otherwise unknown).
 
 **Logical operators** (`&&`, `||`, `!`, parentheses):
 
