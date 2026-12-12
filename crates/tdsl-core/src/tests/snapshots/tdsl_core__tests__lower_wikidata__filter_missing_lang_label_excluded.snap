@@ -1,0 +1,24 @@
+---
+source: crates/tdsl-core/src/tests/lower_wikidata.rs
+expression: "lower_with_filter(r#\"!(label@fr contains \"Han\")\"#).await"
+---
+{
+  "meta": {
+    "title": "Test",
+    "unit": "year",
+    "range": [
+      -500,
+      2000
+    ],
+    "calendar": "proleptic_gregorian"
+  },
+  "lanes": [
+    {
+      "id": "dynasty",
+      "label": "Dynasty",
+      "kind": "dynasty",
+      "order": 1
+    }
+  ],
+  "items": []
+}

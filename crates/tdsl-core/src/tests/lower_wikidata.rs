@@ -1132,8 +1132,8 @@ async fn filter_string_missing_lang_label_excludes_entity() {
     assert_eq!(ir.items.len(), 0);
 }
 
-/// ja ラベルのみを持つエンティティに `filter` を適用し、生成される item 数を返す。
-async fn count_items_with_filter(filter: &str) -> usize {
+/// ja ラベルのみを持つエンティティに `filter` を適用して IR を生成する。
+async fn lower_with_filter(filter: &str) -> crate::ir::TimelineIr {
     let src = format!(
         r#"
         timeline "Test" {{ unit year; range -500..2000; }}
@@ -1164,8 +1164,24 @@ async fn count_items_with_filter(filter: &str) -> usize {
         query_results: vec![],
     };
 
-    let ir = lower::lower_with_wikidata(&file, &client).await.unwrap();
-    ir.items.len()
+    lower::lower_with_wikidata(&file, &client).await.unwrap()
+}
+
+/// 同上で、生成される item 数だけを返す。
+async fn count_items_with_filter(filter: &str) -> usize {
+    lower_with_filter(filter).await.items.len()
+}
+
+#[tokio::test]
+async fn filter_string_missing_lang_label_ir_snapshot() {
+    insta::assert_json_snapshot!(
+        "filter_missing_lang_label_excluded",
+        lower_with_filter(r#"!(label@fr contains "Han")"#).await
+    );
+    insta::assert_json_snapshot!(
+        "filter_missing_lang_label_unknown_or_true",
+        lower_with_filter(r#"label@fr contains "Han" || claim(P571).year < 0"#).await
+    );
 }
 
 #[tokio::test]

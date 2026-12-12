@@ -1,0 +1,49 @@
+---
+source: crates/tdsl-core/src/tests/lower_wikidata.rs
+expression: "lower_with_filter(r#\"label@fr contains \"Han\" || claim(P571).year < 0\"#).await"
+---
+{
+  "meta": {
+    "title": "Test",
+    "unit": "year",
+    "range": [
+      -500,
+      2000
+    ],
+    "calendar": "proleptic_gregorian"
+  },
+  "lanes": [
+    {
+      "id": "dynasty",
+      "label": "Dynasty",
+      "kind": "dynasty",
+      "order": 1
+    }
+  ],
+  "items": [
+    {
+      "type": "span",
+      "id": "span:q7209:-206",
+      "lane": "dynasty",
+      "start": -206,
+      "end": 220,
+      "label": "漢帝国",
+      "source": "wd:Q7209",
+      "origin": "wikidata"
+    }
+  ],
+  "imports": [
+    {
+      "source": "wikidata",
+      "qid": "Q7209",
+      "mapped_to": "span:q7209:-206"
+    }
+  ],
+  "sources": [
+    {
+      "id": "wd:Q7209",
+      "provider": "wikidata",
+      "license": "CC0"
+    }
+  ]
+}
