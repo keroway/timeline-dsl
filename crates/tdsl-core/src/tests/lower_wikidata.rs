@@ -1132,6 +1132,75 @@ async fn filter_string_missing_lang_label_excludes_entity() {
     assert_eq!(ir.items.len(), 0);
 }
 
+/// ja ラベルのみを持つエンティティに `filter` を適用し、生成される item 数を返す。
+async fn count_items_with_filter(filter: &str) -> usize {
+    let src = format!(
+        r#"
+        timeline "Test" {{ unit year; range -500..2000; }}
+        lane "Dynasty" as dynasty {{ kind dynasty; order 1; }}
+
+        import wikidata as wd {{
+            entity Q7209 as han;
+        }}
+
+        map wd.han to span {{
+            lane dynasty;
+            filter {filter};
+            start claim(P571).year;
+            end claim(P576).year;
+            label label@ja;
+        }}
+    "#
+    );
+
+    let file = tdsl_parser::parse(&src).unwrap();
+    let mut entities = HashMap::new();
+    entities.insert(
+        "Q7209".to_string(),
+        make_entity("Q7209", "漢帝国", -206, 220),
+    );
+    let client = MockWikidataClient {
+        entities,
+        query_results: vec![],
+    };
+
+    let ir = lower::lower_with_wikidata(&file, &client).await.unwrap();
+    ir.items.len()
+}
+
+#[tokio::test]
+async fn filter_string_negation_of_missing_lang_label_excludes_entity() {
+    for filter in [
+        r#"!(label@fr contains "Han")"#,
+        r#"!(label@fr startswith "Han")"#,
+        r#"!(!(label@fr contains "Han"))"#,
+        r#"label@fr contains """#,
+    ] {
+        assert_eq!(count_items_with_filter(filter).await, 0, "filter: {filter}");
+    }
+}
+
+#[tokio::test]
+async fn filter_string_missing_lang_label_combined_with_logical_operators() {
+    // 欠落は「不明」: 他方の項だけで結果が決まる場合に限り、その結果になる。
+    for (filter, expected) in [
+        (r#"label@fr contains "Han" || claim(P571).year < 0"#, 1),
+        (r#"claim(P571).year < 0 || label@fr contains "Han""#, 1),
+        (r#"label@fr contains "Han" || claim(P571).year > 0"#, 0),
+        (r#"!(label@fr contains "Han" || claim(P571).year > 0)"#, 0),
+        (r#"label@fr contains "Han" && claim(P571).year < 0"#, 0),
+        (r#"!(label@fr contains "Han" && claim(P571).year < 0)"#, 0),
+        (r#"!(label@fr contains "Han" && claim(P571).year > 0)"#, 1),
+        (r#"!(claim(P571).year > 0 && label@fr contains "Han")"#, 1),
+    ] {
+        assert_eq!(
+            count_items_with_filter(filter).await,
+            expected,
+            "filter: {filter}"
+        );
+    }
+}
+
 // ─── claim_expr offset (#148) ────────────────────────────────────────────
 
 #[tokio::test]

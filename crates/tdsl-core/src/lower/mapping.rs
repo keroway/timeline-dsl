@@ -513,21 +513,39 @@ pub(crate) fn eval_label_expr(expr: &ast::LabelExpr, entity: &WikidataEntity) ->
 /// Evaluate a filter expression against an entity. Returns `true` if the entity passes.
 #[cfg(feature = "wikidata")]
 pub(crate) fn eval_filter_expr(expr: &ast::FilterExpr, entity: &WikidataEntity) -> bool {
+    eval_filter_truth(expr, entity) == Some(true)
+}
+
+/// Three-valued evaluation of a filter expression. `None` means "unknown" (a string
+/// match against a missing label), which stays unknown under `!` so that negation
+/// cannot turn a missing label into a match.
+#[cfg(feature = "wikidata")]
+fn eval_filter_truth(expr: &ast::FilterExpr, entity: &WikidataEntity) -> Option<bool> {
     match expr {
-        ast::FilterExpr::And(a, b) => eval_filter_expr(a, entity) && eval_filter_expr(b, entity),
-        ast::FilterExpr::Or(a, b) => eval_filter_expr(a, entity) || eval_filter_expr(b, entity),
-        ast::FilterExpr::Not(a) => !eval_filter_expr(a, entity),
-        ast::FilterExpr::Compare { lhs, op, rhs } => eval_filter_compare(lhs, *op, rhs, entity),
+        ast::FilterExpr::And(a, b) => {
+            match (eval_filter_truth(a, entity), eval_filter_truth(b, entity)) {
+                (Some(false), _) | (_, Some(false)) => Some(false),
+                (Some(true), Some(true)) => Some(true),
+                _ => None,
+            }
+        }
+        ast::FilterExpr::Or(a, b) => {
+            match (eval_filter_truth(a, entity), eval_filter_truth(b, entity)) {
+                (Some(true), _) | (_, Some(true)) => Some(true),
+                (Some(false), Some(false)) => Some(false),
+                _ => None,
+            }
+        }
+        ast::FilterExpr::Not(a) => eval_filter_truth(a, entity).map(|v| !v),
+        ast::FilterExpr::Compare { lhs, op, rhs } => {
+            Some(eval_filter_compare(lhs, *op, rhs, entity))
+        }
         ast::FilterExpr::StringMatch { lhs, op, rhs } => {
-            let label = entity
-                .labels
-                .get(&lhs.lang)
-                .map(|lv| lv.value.as_str())
-                .unwrap_or("");
-            match op {
+            let label = entity.labels.get(&lhs.lang)?.value.as_str();
+            Some(match op {
                 ast::StringMatchOp::Contains => label.contains(rhs.as_str()),
                 ast::StringMatchOp::StartsWith => label.starts_with(rhs.as_str()),
-            }
+            })
         }
     }
 }
