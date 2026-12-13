@@ -348,6 +348,8 @@ map wd.han_dynasty to span {
 | `event` | 点イベント | `time` |
 | `event_range` | 範囲イベント | `start` / `end` |
 
+`target_type` が使わない時間プロパティ（`span` / `event_range` の `time`、`event` の `start` / `end`）を書くとパースエラーになります（[error-catalog の E010](./error-catalog.md#e010-target_type-が使わない-map-プロパティ) を参照）。`template` にも同じ規則が適用されます。
+
 > `source` はインポートされたアイテムに `wd:<entity_id>` として自動付与されます。`map` ブロック内での明示指定は廃止されています。
 
 | プロパティ | 説明 |

@@ -40,6 +40,18 @@ pub enum ParseError {
 
     #[error("Duplicate property '{name}' at {location} (each property may be specified only once)")]
     DuplicateProperty { name: String, location: String },
+
+    /// `map` / `template` の `target_type` が読まない時間プロパティ（#1099）。
+    #[error(
+        "Property '{name}' is not used by map target type '{target_type}' at {location} ('{target_type}' takes {expected})"
+    )]
+    InapplicableMapProperty {
+        name: String,
+        target_type: String,
+        expected: String,
+        /// バイト範囲 `"start:end"`。miette のキャレット表示に使う。
+        location: String,
+    },
 }
 
 /// miette の fancy レポート（キャレット付きスニペット）を生成するための診断ラッパー。
@@ -112,6 +124,7 @@ impl ParseDiagnostic {
             | ParseError::InvalidSecond { location, .. }
             | ParseError::InvalidOffset { location, .. }
             | ParseError::DuplicateProperty { location, .. }
+            | ParseError::InapplicableMapProperty { location, .. }
             | ParseError::UnknownClaimAccessor { location, .. } => {
                 parse_byte_range_to_span(location, src)
             }
@@ -184,6 +197,7 @@ impl ParseError {
             | ParseError::InvalidSecond { location, .. }
             | ParseError::InvalidOffset { location, .. }
             | ParseError::DuplicateProperty { location, .. }
+            | ParseError::InapplicableMapProperty { location, .. }
             | ParseError::UnknownClaimAccessor { location, .. } => byte_range_to_loc(location, src),
             ParseError::UnknownPolicy(_) | ParseError::UnknownTargetType(_) => None,
         }

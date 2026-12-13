@@ -9,7 +9,7 @@
 
 ファイルの構文解析中に発生するエラーです。`.tdsl` ファイルの記法が誤っている場合に報告されます。
 
-**補足（機械可読な `code` 未提供）**: E001〜E009 は本カタログ上の分類番号であり、
+**補足（機械可読な `code` 未提供）**: E001〜E010 は本カタログ上の分類番号であり、
 `ParseError` は `code()` を実装していません。そのため `tdsl check --format json` の
 `code` フィールドには現れません（意味エラーの E101 系のように
 `crates/tdsl-core/src/error.rs` の `code()` を経由する仕組みが `tdsl-parser` 側には
@@ -232,6 +232,32 @@ map wd.dynasty to span {
 ```
 
 **なぜエラーにするか（v1.29.0 以降）**: 以前は文法が任意の識別子を受理し、未知の accessor は lowering が黙って解決失敗にしていました。その結果 typo はパースを通り、「required `start`/`end` could not be resolved」という**原因を誤誘導する汎用 warning** とともにアイテムが生成されないだけでした。打ち間違いは打ち間違いとして、その位置を指して報告します。
+
+### E010: target_type が使わない map プロパティ
+
+**メッセージ**: `Property '{name}' is not used by map target type '{target_type}' at {location} ('{target_type}' takes {expected})`
+
+**原因**: `map` / `template` に、その `target_type` が読まない時間プロパティが書かれています。`span` / `event_range` は `start` / `end` だけを、`event` は `time` だけを読みます。
+
+**修正方法**: 使われないプロパティを削除するか、`target_type` を意図した種別に直してください。
+
+```tdsl
+// 誤り（event は end を読まない）
+map wd.battle to event {
+    lane events;
+    time claim(P580).year;
+    end claim(P582).year;
+}
+
+// 正しい（期間を表したいなら event_range）
+map wd.battle to event_range {
+    lane events;
+    start claim(P580).year;
+    end claim(P582).year;
+}
+```
+
+**なぜエラーにするか**: 以前は文法が `target_type` に関係なく受理し、lowering が読まない側を黙って捨てていました。上の誤りの例は点イベントになり、エラーも警告も出ませんでした（#1099）。
 
 ---
 
@@ -742,7 +768,7 @@ lane "123" as lane_123 { kind custom; order 1; }
 
 Wikidata APIとの通信・データ解析で発生するエラーです。
 
-**補足（機械可読な `code` 未提供）**: E301〜E307 も E001〜E009 と同様に本カタログ上の
+**補足（機械可読な `code` 未提供）**: E301〜E307 も E001〜E010 と同様に本カタログ上の
 分類番号であり、`WikidataError` は `code()` を実装していないため
 `tdsl check --format json` の `code` フィールドには現れません。機械的に判別したい場合は
 メッセージ文字列で照合してください。
