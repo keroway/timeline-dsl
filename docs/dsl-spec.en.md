@@ -280,6 +280,8 @@ The `<target_type>` in `map <alias> to <target_type> { ... }` must be **one of `
 | `event` | Point event | `time` |
 | `event_range` | Range event | `start` / `end` |
 
+Writing a time property that the `target_type` does not use (`time` for `span` / `event_range`, `start` / `end` for `event`) is a parse error (see [E010 in the error catalog](./error-catalog.md#e010-target_type-が使わない-map-プロパティ)). The same rule applies to `template`.
+
 > `source` is automatically assigned to imported items as `wd:<entity_id>`. Explicit specification inside a `map` block is deprecated.
 
 | Property | Description |

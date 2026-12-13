@@ -2256,6 +2256,89 @@ timeline "t" {
             assert_eq!(file.statements.len(), 1);
         }
     }
+    // ─── target_type が読まない時間プロパティ（#1099）───────────────────
+
+    /// `(target_type, 読まれないプロパティ)` の全組み合わせ。
+    const INAPPLICABLE_MAP_PROPS: [(&str, &str); 4] = [
+        ("span", "time"),
+        ("event_range", "time"),
+        ("event", "start"),
+        ("event", "end"),
+    ];
+
+    fn assert_inapplicable(src: &str, target: &str, prop: &str) {
+        let err = parse(src).expect_err("読まれないプロパティは拒否されるべき");
+        match &err {
+            error::ParseError::InapplicableMapProperty {
+                name,
+                target_type,
+                expected,
+                ..
+            } => {
+                assert_eq!(name, prop, "src: {src}");
+                assert_eq!(target_type, target, "src: {src}");
+                // 何を書けばよいかを示す。
+                let want = if target == "event" { "time" } else { "start" };
+                assert!(expected.contains(want), "expected: {expected}");
+            }
+            other => panic!("想定外のエラー: {other:?} (src: {src})"),
+        }
+    }
+
+    /// 以前は受理され、lowering が黙って読み捨てていた
+    /// （`to event { time ...; end ...; }` が点イベントになる等）。
+    #[test]
+    fn map_rejects_time_props_unused_by_target_type() {
+        for (target, prop) in INAPPLICABLE_MAP_PROPS {
+            // 必須側も揃えたうえで、余分な 1 つだけを足す。
+            let required = if target == "event" {
+                "time claim(P571).year;"
+            } else {
+                "start claim(P571).year; end claim(P576).year;"
+            };
+            let src =
+                format!("map wd.x to {target} {{ lane l; {required} {prop} claim(P580).year; }}");
+            assert_inapplicable(&src, target, prop);
+        }
+    }
+
+    /// `apply` が展開する template にも同じ検査が掛かること。
+    #[test]
+    fn template_rejects_time_props_unused_by_target_type() {
+        for (target, prop) in INAPPLICABLE_MAP_PROPS {
+            let src = format!(r#"template "t" as t to {target} {{ {prop} claim(P580).year; }}"#);
+            assert_inapplicable(&src, target, prop);
+        }
+    }
+
+    /// エラーが該当プロパティの行を指すこと（miette のキャレット表示に使う）。
+    #[test]
+    fn inapplicable_map_property_error_points_at_the_property() {
+        let src = "map wd.x to event {\n  lane l;\n  time claim(P571).year;\n  end claim(P576).year;\n}\n";
+        let err = parse(src).expect_err("event の end は拒否されるべき");
+        let loc = err.source_location(src).expect("位置情報が付いていない");
+        assert_eq!(loc.line, 4, "該当プロパティと違う行を指している: {loc:?}");
+    }
+
+    /// target_type が読むプロパティはこれまでどおり受理する。
+    #[test]
+    fn map_and_template_accept_time_props_used_by_target_type() {
+        for (target, props) in [
+            ("span", "start claim(P571).year; end claim(P576).year;"),
+            (
+                "event_range",
+                "start claim(P571).year; end claim(P576).year;",
+            ),
+            ("event", "time claim(P571).year;"),
+        ] {
+            let map = format!("map wd.x to {target} {{ lane l; {props} }}");
+            parse(&map).unwrap_or_else(|e| panic!("map が拒否された: {e:?} ({map})"));
+            let template = format!(r#"template "t" as t to {target} {{ {props} }}"#);
+            parse(&template)
+                .unwrap_or_else(|e| panic!("template が拒否された: {e:?} ({template})"));
+        }
+    }
+
     // ─── claim offset のパース（#759）────────────────────────────────────
 
     fn parse_claim_offset(expr: &str) -> Result<Option<i32>, error::ParseError> {

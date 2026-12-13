@@ -395,8 +395,11 @@ fn build_template(pair: Pair<'_, Rule>) -> Result<TemplateBlock> {
     // peeked is now target_type
     let target_type = parse_target_type(peeked.into_inner().next().unwrap())?;
 
+    // `apply` の override は文法上 `lane` だけなので、template 定義時の検査で
+    // apply 展開後の props も覆える（#1099）。
     let mut props = Vec::new();
     for item in inner {
+        reject_inapplicable_map_prop(target_type, &item)?;
         build_map_prop(item, &mut props)?;
     }
 
@@ -436,6 +439,7 @@ fn build_map(pair: Pair<'_, Rule>) -> Result<MapBlock> {
 
     let mut props = Vec::new();
     for item in inner {
+        reject_inapplicable_map_prop(target_type, &item)?;
         build_map_prop(item, &mut props)?;
     }
 
@@ -443,6 +447,34 @@ fn build_map(pair: Pair<'_, Rule>) -> Result<MapBlock> {
         source_ref,
         target_type,
         props,
+    })
+}
+
+/// `target_type` が読まない時間プロパティを拒否する（#1099）。
+///
+/// lowering は `span` / `event_range` で `start` / `end` だけを、`event` で `time`
+/// だけを読む。読まれない側を受理すると、書いた式が無警告で捨てられる
+/// （`map ... to event { time ...; end ...; }` が点イベントになる等）。
+fn reject_inapplicable_map_prop(target_type: MapTargetType, item: &Pair<'_, Rule>) -> Result<()> {
+    let name = match item.as_rule() {
+        Rule::map_start => "start",
+        Rule::map_end => "end",
+        Rule::map_time => "time",
+        _ => return Ok(()),
+    };
+    let (target, expected, applicable) = match target_type {
+        MapTargetType::Span => ("span", "`start` / `end`", name != "time"),
+        MapTargetType::EventRange => ("event_range", "`start` / `end`", name != "time"),
+        MapTargetType::Event => ("event", "`time`", name == "time"),
+    };
+    if applicable {
+        return Ok(());
+    }
+    Err(ParseError::InapplicableMapProperty {
+        name: name.to_string(),
+        target_type: target.to_string(),
+        expected: expected.to_string(),
+        location: pair_location_str(item),
     })
 }
 
