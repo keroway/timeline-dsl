@@ -324,12 +324,8 @@ fn lint_item_common(
         });
     }
 
-    match props
-        .id
-        .as_ref()
-        .map(|id| id.trim())
-        .filter(|id| !id.is_empty())
-    {
+    match props.id.as_deref().filter(|id| !id.trim().is_empty()) {
+        // 欠落判定は trim 後、重複判定は元の文字列（lowering の register_static_id と一致させる, #1107）
         Some(id) => {
             if let Some(first_line) = seen_ids.get(id) {
                 issues.push(LintIssue {
@@ -1074,6 +1070,22 @@ event a 20 "E2" { id "same"; };
         assert!(
             issues.iter().any(|i| i.code == "duplicate_id"),
             "expected duplicate_id, got: {issues:?}"
+        );
+    }
+
+    #[test]
+    fn lint_does_not_treat_whitespace_only_difference_as_duplicate_id() {
+        let src = r#"
+timeline "T" { unit year; range 0..100; }
+lane "A" as a { kind custom; }
+event a 10 "E1" { id "same"; };
+event a 20 "E2" { id " same "; };
+"#;
+        let file = tdsl_parser::parse(src).unwrap();
+        let issues = lint_issues(&file, src);
+        assert!(
+            !issues.iter().any(|i| i.code == "duplicate_id"),
+            "unexpected duplicate_id: {issues:?}"
         );
     }
 
