@@ -314,7 +314,7 @@ export function Toolbar(props: ToolbarProps) {
           className="btn"
           onClick={() =>
             window.open(
-              'https://timeline-dsl-lp.pages.dev/',
+              'https://tdsl.keroway.com/',
               '_blank',
               'noopener,noreferrer'
             )
