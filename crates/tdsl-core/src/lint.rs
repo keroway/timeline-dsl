@@ -324,12 +324,7 @@ fn lint_item_common(
         });
     }
 
-    match props
-        .id
-        .as_ref()
-        .map(String::as_str)
-        .filter(|id| !id.trim().is_empty())
-    {
+    match props.id.as_deref().filter(|id| !id.trim().is_empty()) {
         // 欠落判定は trim 後、重複判定は元の文字列（lowering の register_static_id と一致させる, #1107）
         Some(id) => {
             if let Some(first_line) = seen_ids.get(id) {
