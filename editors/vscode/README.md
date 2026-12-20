@@ -4,7 +4,7 @@ Syntax highlighting and language intelligence for **Timeline DSL** (`.tdsl`) fil
 
 Timeline DSL is a domain-specific language for building historical timelines with [Wikidata](https://www.wikidata.org/) integration.
 
-- **Landing page**: <https://timeline-dsl-lp.pages.dev/>
+- **Landing page**: <https://tdsl.keroway.com/>
 - **Try online (WebUI)**: <https://keroway.github.io/timeline-dsl/>
 - **GitHub**: <https://github.com/keroway/timeline-dsl>
 
@@ -114,7 +114,7 @@ tdsl check my_timeline.tdsl
 ## Links
 
 - [GitHub Repository](https://github.com/keroway/timeline-dsl)
-- [Landing Page](https://timeline-dsl-lp.pages.dev/)
+- [Landing Page](https://tdsl.keroway.com/)
 - [WebUI](https://keroway.github.io/timeline-dsl/)
 - [DSL Specification](https://github.com/keroway/timeline-dsl/blob/main/docs/dsl-spec.md)
 - [Report an Issue](https://github.com/keroway/timeline-dsl/issues)

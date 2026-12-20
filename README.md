@@ -13,7 +13,7 @@ A domain-specific language (DSL) compiler for timelines. Define timelines as tex
 
 **Tech stack**: Rust 2024 workspace · [pest](https://pest.rs/) PEG parser · 4-pass IR lowering · `wasm-bindgen` for the browser · `serde` JSON IR. See [docs/architecture.en.md](docs/architecture.en.md) for the internals.
 
-**[Landing Page →](https://timeline-dsl-lp.pages.dev/)** | **[Try it in the WebUI →](https://keroway.github.io/timeline-dsl/)**
+**[Landing Page →](https://tdsl.keroway.com/)** | **[Try it in the WebUI →](https://keroway.github.io/timeline-dsl/)**
 
 > 日本語版: [README.ja.md](./README.ja.md)
 

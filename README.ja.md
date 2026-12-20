@@ -13,7 +13,7 @@
 
 **技術スタック**: Rust 2024 ワークスペース ／ [pest](https://pest.rs/) PEG パーサ ／ 4-pass IR lowering ／ ブラウザ向け `wasm-bindgen` ／ `serde` JSON IR。内部設計は [docs/architecture.md](docs/architecture.md) を参照。
 
-**[ランディングページ →](https://timeline-dsl-lp.pages.dev/)** | **[WebUI で今すぐ試す →](https://keroway.github.io/timeline-dsl/)**
+**[ランディングページ →](https://tdsl.keroway.com/)** | **[WebUI で今すぐ試す →](https://keroway.github.io/timeline-dsl/)**
 
 > English version: [README.md](./README.md)
 
