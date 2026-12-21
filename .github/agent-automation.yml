@@ -10,3 +10,7 @@ max_issues_per_cycle: 1
 allow_merge: true
 # Codex に issue 実装(sprint)を委譲しない。キー省略時の実効値と同じで、明示するだけ(agent-assets#371)。
 allow_codex_implementation: false
+
+# osv-scan が main で落ちたとき、推移依存の脆弱性を最小の修正版へ上げる PR を
+# ci-triage の前段で自動作成する（agent-assets#478）。PR のマージは人間が行う。
+auto_fix_transitive_dependency: true
