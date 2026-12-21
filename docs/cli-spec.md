@@ -472,6 +472,8 @@ tdsl render [OPTIONS] <FILE>
 
 数値オプションは範囲外の値をエラーにし、出力ファイルを作りません。`--scale` / `--lane-height` / `--png-scale` は有限かつ 0 より大きい値、`--left-gutter` / `--top-margin` は有限かつ 0 以上の値、`--dpi` は 1 以上の整数が必要です。
 
+出力形式に合わないオプションの指定もエラーにし、出力ファイルを作りません。`--pdf-size` / `--pdf-landscape` / `--pdf-margin` / `--pdf-title` / `--pdf-pagination` は `--format pdf` 以外、`--dpi` / `--png-scale` は `--format png` 以外でエラーになります（以前は無警告で無視され、終了コード 0 でした）。
+
 ### 実行例
 
 ```bash
