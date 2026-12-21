@@ -47,7 +47,6 @@ export type WorkerResponse =
   | { id: number; ok: false; error: string }
 
 export type WorkerReadyMessage =
-  | { type: 'ready' }
-  | { type: 'error'; error: string }
+  { type: 'ready' } | { type: 'error'; error: string }
 
 export type WorkerMessage = WorkerReadyMessage | WorkerResponse
