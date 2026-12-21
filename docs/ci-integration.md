@@ -43,7 +43,7 @@ jobs:
 | `file` | ✅ | — | レンダリングする `.tdsl` ファイルのパス |
 | `format` | — | `svg` | 出力フォーマット: `svg` / `html` / `png` / `pdf` |
 | `output` | — | `<basename>.<format>` | 出力ファイルパス |
-| `offline` | — | `false` | オフラインモード（Wikidata フェッチをスキップ） |
+| `offline` | — | `false` | オフラインモード（Wikidata 解決をスキップし静的アイテムのみ処理。キャッシュも読まない） |
 | `interactive` | — | `false` | インタラクティブ HTML 出力（`format: html` 時のみ有効） |
 | `theme` | — | （CLI デフォルト） | テーマ: `default` / `dark` / `print` / `pastel` |
 | `scale` | — | （CLI デフォルト） | 水平軸のピクセル/年レート |
@@ -206,7 +206,7 @@ jobs:
 
 ## 注意事項
 
-- **Wikidata フェッチ**: `import wikidata` を使う `.tdsl` ファイルは `offline: 'true'` でなければ Wikidata API を呼び出します。CI での繰り返し実行には `offline: 'true'` + ローカルキャッシュの事前投入（`tdsl cache` コマンド）を推奨します。
+- **Wikidata フェッチ**: `import wikidata` を使う `.tdsl` ファイルは `offline: 'true'` でなければ Wikidata API を呼び出します。`offline: 'true'` は Wikidata 解決を行わず静的アイテムのみを処理し、ローカルキャッシュも読みません。import / map / apply 由来の項目は出力に含まれないため、これらを使うファイルは offline にせず実行してください。繰り返し実行で API 呼び出しを減らしたい場合は、キャッシュディレクトリを `actions/cache` で保持できます（場所は `tdsl cache status` で確認。OS ごとに異なります）。
 - **バージョン固定**: 本番 CI では `version: vX.Y.Z` で固定することを推奨します。`latest` は常に最新版を取得します。
 - **GitHub Actions のキャッシュ**: tdsl バイナリ自体は毎回ダウンロードします。ダウンロード時間を削減するには `actions/cache` でバイナリをキャッシュする構成も可能です。
 
