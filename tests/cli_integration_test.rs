@@ -1866,6 +1866,43 @@ fn render_rejects_out_of_range_numeric_options_without_writing_output() {
     }
 }
 
+/// #1113: options that the selected --format ignores must fail, not be dropped.
+#[test]
+fn render_rejects_options_not_applicable_to_format_without_writing_output() {
+    let example = repo_path("examples/china_dynasties.tdsl");
+    let cases: [(&str, &[&str], &str); 9] = [
+        ("html", &["--pdf-pagination"], "--pdf-pagination"),
+        ("svg", &["--pdf-pagination"], "--pdf-pagination"),
+        ("svg", &["--pdf-size", "a3"], "--pdf-size"),
+        ("svg", &["--pdf-landscape"], "--pdf-landscape"),
+        ("png", &["--pdf-margin", "10"], "--pdf-margin"),
+        ("html", &["--pdf-title", "x"], "--pdf-title"),
+        ("svg", &["--dpi", "300"], "--dpi"),
+        ("pdf", &["--png-scale", "2"], "--png-scale"),
+        ("html", &["--dpi", "300"], "--dpi"),
+    ];
+    for (format, extra, flag) in cases {
+        let output = unique_temp(&format!("inapplicable.{format}"));
+        let out = tdsl_bin()
+            .arg("render")
+            .arg(&example)
+            .args(["--format", format])
+            .args(extra)
+            .arg("--output")
+            .arg(&output)
+            .output()
+            .expect("failed to run tdsl render");
+        let stderr = String::from_utf8_lossy(&out.stderr);
+
+        assert!(!out.status.success(), "{format} {extra:?} must fail");
+        assert!(
+            stderr.contains(flag),
+            "{format} {extra:?}: unexpected stderr: {stderr}"
+        );
+        assert!(!output.exists(), "{format} {extra:?} must not write output");
+    }
+}
+
 #[test]
 fn render_watch_rejects_invalid_png_options() {
     let example = repo_path("examples/china_dynasties.tdsl");

@@ -2,9 +2,11 @@ use crate::{GridStyleArg, LayoutStyleArg, OrientationArg, RenderFormat, ThemeArg
 
 /// PDF-specific CLI options bundled together to reduce argument count.
 pub(crate) struct PdfCliOptions {
-    pub size: tdsl_render::PdfPageSize,
+    /// `None` = not given on the command line (default A4 applies for pdf).
+    pub size: Option<tdsl_render::PdfPageSize>,
     pub landscape: bool,
-    pub margin_mm: f64,
+    /// `None` = not given on the command line (default 10 mm applies for pdf).
+    pub margin_mm: Option<f64>,
     pub title: Option<String>,
     /// ADR-0004 D3: opt-in table pagination. Requires `--show-table`; the CLI
     /// rejects `--pdf-pagination` without `--show-table` explicitly rather than
@@ -58,6 +60,7 @@ pub(crate) fn cmd_render(
 ) -> Result<(), String> {
     // Before the watch branch: watch mode drops dpi / png_scale.
     validate_numeric_options(&opts)?;
+    validate_format_specific_options(&opts)?;
 
     if watch {
         if opts.chart_pagination.is_some() {
@@ -99,6 +102,33 @@ fn validate_numeric_options(opts: &RenderCliOptions<'_>) -> Result<(), String> {
     }
     if opts.dpi == Some(0) {
         return Err("--dpi must be >= 1".to_string());
+    }
+    Ok(())
+}
+
+/// #1113: reject options that the selected --format ignores, instead of
+/// exiting 0 with the option silently dropped (No silent fallback).
+fn validate_format_specific_options(opts: &RenderCliOptions<'_>) -> Result<(), String> {
+    if !matches!(opts.format, RenderFormat::Pdf) {
+        let pdf = &opts.pdf_cli;
+        let given: [(&str, bool); 5] = [
+            ("--pdf-size", pdf.size.is_some()),
+            ("--pdf-landscape", pdf.landscape),
+            ("--pdf-margin", pdf.margin_mm.is_some()),
+            ("--pdf-title", pdf.title.is_some()),
+            ("--pdf-pagination", pdf.pagination),
+        ];
+        if let Some((flag, _)) = given.iter().find(|(_, set)| *set) {
+            return Err(format!("{flag} is only applied with --format pdf"));
+        }
+    }
+    if !matches!(opts.format, RenderFormat::Png) {
+        if opts.dpi.is_some() {
+            return Err("--dpi is only applied with --format png".to_string());
+        }
+        if opts.png_scale.is_some() {
+            return Err("--png-scale is only applied with --format png".to_string());
+        }
     }
     Ok(())
 }
@@ -308,9 +338,9 @@ fn do_render(
                 );
             }
             let pdf_opts = tdsl_render::PdfOptions {
-                page_size: pdf_cli.size,
+                page_size: pdf_cli.size.unwrap_or(tdsl_render::PdfPageSize::A4),
                 landscape: pdf_cli.landscape,
-                margin_mm: pdf_cli.margin_mm,
+                margin_mm: pdf_cli.margin_mm.unwrap_or(10.0),
                 // When --pdf-title is not given, render_pdf fills in ir.meta.title.
                 title: pdf_cli.title,
                 creation_date: today_pdf_date(),
@@ -419,9 +449,9 @@ fn cmd_render_watch(
                 // watch モードは PDF を扱わない（cmd_render が事前に拒否する）。
                 // 値は使われないが、構造体なので既定値を明示して渡す。
                 pdf_cli: PdfCliOptions {
-                    size: tdsl_render::PdfPageSize::A4,
+                    size: None,
                     landscape: false,
-                    margin_mm: 10.0,
+                    margin_mm: None,
                     title: None,
                     pagination: false,
                 },

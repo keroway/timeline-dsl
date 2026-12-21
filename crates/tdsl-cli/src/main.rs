@@ -264,16 +264,16 @@ enum Commands {
         show_event_labels: bool,
 
         /// PDF page size: a4 (default), a3, letter. Only applied with --format pdf.
-        #[arg(long, value_enum, default_value_t = PdfPageSizeArg::A4)]
-        pdf_size: PdfPageSizeArg,
+        #[arg(long, value_enum)]
+        pdf_size: Option<PdfPageSizeArg>,
 
         /// Use landscape (rotated) orientation for PDF output. Only applied with --format pdf.
         #[arg(long, default_value_t = false)]
         pdf_landscape: bool,
 
         /// PDF page margin in millimetres. Only applied with --format pdf.
-        #[arg(long, default_value_t = 10.0)]
-        pdf_margin: f64,
+        #[arg(long)]
+        pdf_margin: Option<f64>,
 
         /// Override the PDF document Title metadata (defaults to the timeline title). Only applied with --format pdf.
         #[arg(long)]
@@ -820,7 +820,7 @@ fn main() {
                 show_legend,
                 show_event_labels,
                 pdf_cli: commands::render::PdfCliOptions {
-                    size: pdf_size.into_page_size(),
+                    size: pdf_size.map(|s| s.into_page_size()),
                     landscape: pdf_landscape,
                     margin_mm: pdf_margin,
                     title: pdf_title,
