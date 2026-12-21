@@ -79,27 +79,31 @@ pub struct EntityIdValue {
 }
 
 impl WikidataEntity {
-    /// Get the first claim value for the given property.
-    pub fn claim(&self, property: &str) -> Option<&DataValue> {
-        self.claims
-            .get(property)?
+    /// Best statement for `property`: the first `preferred` one if any,
+    /// otherwise the first non-deprecated one (Wikidata の truthy 値と同じ選び方)。
+    fn best_statement(&self, property: &str) -> Option<&Statement> {
+        let stmts = self.claims.get(property)?;
+        stmts
             .iter()
-            .find(|s| s.rank != "deprecated")
+            .find(|s| s.rank == "preferred")
+            .or_else(|| stmts.iter().find(|s| s.rank != "deprecated"))
+    }
+
+    /// Get the best claim value for the given property
+    /// (first `preferred`, else first non-deprecated).
+    pub fn claim(&self, property: &str) -> Option<&DataValue> {
+        self.best_statement(property)
             .and_then(|s| s.mainsnak.datavalue.as_ref())
     }
 
-    /// Get the first qualifier value for `qualifier_property` from the first non-deprecated
-    /// statement of `main_property`.
+    /// Get the first qualifier value for `qualifier_property` from the best statement
+    /// (first `preferred`, else first non-deprecated) of `main_property`.
     pub fn qualifier_claim(
         &self,
         main_property: &str,
         qualifier_property: &str,
     ) -> Option<&DataValue> {
-        let stmt = self
-            .claims
-            .get(main_property)?
-            .iter()
-            .find(|s| s.rank != "deprecated")?;
+        let stmt = self.best_statement(main_property)?;
         stmt.qualifiers
             .get(qualifier_property)?
             .first()
@@ -254,6 +258,81 @@ mod tests {
             time: time_str.to_string(),
             precision: 9,
             calendarmodel: String::new(),
+        }
+    }
+
+    fn year_stmt(rank: &str, year: &str) -> Statement {
+        let tv = make_time(year);
+        Statement {
+            mainsnak: Snak {
+                snaktype: "value".to_string(),
+                property: "P571".to_string(),
+                datavalue: Some(DataValue::Time { value: tv }),
+            },
+            rank: rank.to_string(),
+            qualifiers: HashMap::new(),
+        }
+    }
+
+    fn entity_with(stmts: Vec<Statement>) -> WikidataEntity {
+        let mut claims = HashMap::new();
+        claims.insert("P571".to_string(), stmts);
+        WikidataEntity {
+            id: "Q1".to_string(),
+            labels: HashMap::new(),
+            claims,
+        }
+    }
+
+    fn claim_year(e: &WikidataEntity) -> Option<i64> {
+        match e.claim("P571")? {
+            DataValue::Time { value } => time_value_to_year(value).ok(),
+            _ => None,
+        }
+    }
+
+    #[test]
+    fn claim_prefers_preferred_over_earlier_normal() {
+        let e = entity_with(vec![
+            year_stmt("normal", "+1000-01-01T00:00:00Z"),
+            year_stmt("preferred", "+1100-01-01T00:00:00Z"),
+        ]);
+        assert_eq!(claim_year(&e), Some(1100));
+    }
+
+    #[test]
+    fn claim_falls_back_to_first_non_deprecated() {
+        let e = entity_with(vec![
+            year_stmt("deprecated", "+900-01-01T00:00:00Z"),
+            year_stmt("normal", "+1000-01-01T00:00:00Z"),
+            year_stmt("normal", "+1200-01-01T00:00:00Z"),
+        ]);
+        assert_eq!(claim_year(&e), Some(1000));
+    }
+
+    #[test]
+    fn qualifier_claim_uses_preferred_statement() {
+        let mut normal = year_stmt("normal", "+1000-01-01T00:00:00Z");
+        let mut preferred = year_stmt("preferred", "+1100-01-01T00:00:00Z");
+        let q = |y: &str| Snak {
+            snaktype: "value".to_string(),
+            property: "P580".to_string(),
+            datavalue: Some(DataValue::Time {
+                value: make_time(y),
+            }),
+        };
+        normal
+            .qualifiers
+            .insert("P580".to_string(), vec![q("+1001-01-01T00:00:00Z")]);
+        preferred
+            .qualifiers
+            .insert("P580".to_string(), vec![q("+1101-01-01T00:00:00Z")]);
+        let e = entity_with(vec![normal, preferred]);
+        match e.qualifier_claim("P571", "P580") {
+            Some(DataValue::Time { value }) => {
+                assert_eq!(time_value_to_year(value).unwrap(), 1101)
+            }
+            other => panic!("unexpected: {other:?}"),
         }
     }
 

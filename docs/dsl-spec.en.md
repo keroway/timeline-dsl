@@ -390,7 +390,7 @@ If the qualifier does not exist, the expression yields no value (no silent fallb
 
 #### expand — generate multiple items from multiple statements
 
-Adding `expand claim(P)` inside a `map` block loops over all non-deprecated statements of property P on the entity and generates one item per statement. Without `expand`, only the first statement is consulted, as before.
+Adding `expand claim(P)` inside a `map` block loops over all non-deprecated statements of property P on the entity and generates one item per statement. Without `expand`, a single statement is consulted: the first `preferred`-rank one if present, otherwise the first non-deprecated one (same as Wikidata truthy values).
 
 ```tdsl
 import wikidata as w {

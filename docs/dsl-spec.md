@@ -461,7 +461,7 @@ qualifier が存在しない場合は値なし（silent fallback しない）。
 
 `expand claim(P)` を map ブロック内に記述すると、そのエンティティのプロパティ P の
 non-deprecated な Statement を全件ループし、各 Statement につき 1 アイテムを生成する。
-`expand` がない場合は従来どおり最初の Statement のみを参照する。
+`expand` がない場合は 1 件の Statement のみを参照する。rank が preferred の Statement があればその先頭、なければ deprecated でない先頭を採用する（Wikidata の truthy 値と同じ）。
 
 ```tdsl
 import wikidata as w {
