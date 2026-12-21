@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Wikidata の `claim(P)` / qualifier 参照が rank=preferred を無視していたのを修正**: `expand` なしの `claim()` と `qualifier_claim()` は、preferred の Statement があればその先頭、なければ deprecated でない先頭を採用する（Wikidata の truthy 値と同じ）。**挙動変更**: 同じプロパティに normal と preferred が並ぶエンティティでは、これまでと異なる値が年表に入りうる（#1112）
 - **`render` が、出力形式に合わない `--pdf-*` / `--dpi` / `--png-scale` を無警告で無視していたのを修正**: `--pdf-size` / `--pdf-landscape` / `--pdf-margin` / `--pdf-title` / `--pdf-pagination` は `--format pdf` 以外、`--dpi` / `--png-scale` は `--format png` 以外でエラーで終了し、出力ファイルを作らない。**挙動変更**: 該当の指定を含む呼び出しはこれまで成功していたが失敗するようになる（#1113）
 - **`map` / `template` が、`target_type` の使わない時間プロパティを無警告で捨てていたのを修正**: `span` / `event_range` の `time` と `event` の `start` / `end` は受理されるが item に反映されず、`map wd.x to event { time ...; end ...; }` は点イベントになっていた。該当プロパティの位置を指すパースエラー（error-catalog E010）にする。`apply` が展開する `template` も定義時に同じ検査が掛かる。**挙動変更**: 該当の指定を含む `.tdsl` はこれまでビルドできたが、エラーになる（#1099）
 - **`filter` の否定が、指定言語のラベルを持たないエンティティを通していたのを修正**: `!(label@fr contains "Han")` は fr ラベルの無いエンティティで true になり、`filter label@fr contains ""` も否定なしで true だった。ラベル欠落の文字列マッチは「不明」として扱い、`!` を付けても除外される。`&&` / `||` は他方の項だけで結果が決まる場合に限りその結果になる。**挙動変更**: この挙動に依存していた `.tdsl` は生成される item が減る（#1097）
