@@ -308,7 +308,7 @@ Wikidataからのデータ取り込みを宣言する。
 import wikidata as wd {
     entity Q7183 as qin_dynasty;
     entity Q7209 as han_dynasty;
-    policy merge_by_source;
+    // policy は 1 つだけ指定する（単純な指定の例: policy merge_by_source;）
     // フィールド単位のマージ戦略（任意）
     policy field_priority {
         label: manual;    // ラベルは手動定義を優先

@@ -311,7 +311,7 @@ Declares data to be imported from Wikidata.
 import wikidata as wd {
     entity Q7183 as qin_dynasty;
     entity Q7209 as han_dynasty;
-    policy merge_by_source;
+    // Specify only one policy (simple form: policy merge_by_source;)
     // Field-level merge strategy (optional)
     policy field_priority {
         label: manual;    // prefer manually defined labels

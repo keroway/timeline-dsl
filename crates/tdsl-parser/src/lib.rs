@@ -2516,7 +2516,12 @@ timeline "t" {
         assert!(parse(map).is_ok());
         let timeline =
             r##"timeline "T" { color_map { a: "#ff0000"; } color_map { b: "#00ff00"; } }"##;
-        assert!(parse(timeline).is_ok());
+        let file = parse(timeline).unwrap();
+        let ast::Statement::Timeline(t) = &file.statements[0].node else {
+            panic!("expected timeline statement");
+        };
+        let keys: Vec<&str> = t.color_map.iter().map(|(tag, _)| tag.as_str()).collect();
+        assert_eq!(keys, ["a", "b"]);
     }
 
     #[test]
