@@ -92,6 +92,14 @@ fn render_csv(ir: &TimelineIr) -> Result<String, String> {
 
     for item in &ir.items {
         let row = item_to_row(item);
+        // #1108: CSV の空欄は ID 省略を意味する（`import-csv`）ため、空文字 ID は表現できない。
+        let [lane, item_type, _, _, _, label, _, id, ..] = &row;
+        if id.is_empty() {
+            return Err(format!(
+                "cannot export an item with an empty id to CSV (lane `{lane}`, type `{item_type}`, label {label:?}): \
+                 `import-csv` treats an empty id cell as omitted; give the item a non-empty id or remove the `id` option"
+            ));
+        }
         wtr.write_record(&row)
             .map_err(|e| format!("CSV write error: {e}"))?;
     }
@@ -757,6 +765,64 @@ mod tests {
             }
             other => panic!("expected event_range, got {other:?}"),
         }
+    }
+
+    // ─── #1108: 空文字 ID は CSV で表現できないため export で拒否する ───
+
+    fn lower_two_events(first_id: &str) -> TimelineIr {
+        let src = format!(
+            "timeline \"T\" {{ title \"T\"; unit year; range 0..100; }}\n\
+             lane \"Lane A\" as a {{ kind custom; order 10; }}\n\
+             event a 10 \"A\" {{ id \"{first_id}\"; }};\n\
+             event a 20 \"B\" {{ id \"event:a:10\"; }};\n"
+        );
+        let file = tdsl_parser::parse(&src).expect("parse");
+        tdsl_core::lower::lower_static(&file).expect("lower")
+    }
+
+    #[test]
+    fn render_csv_rejects_empty_id() {
+        // 空欄で書き出すと import-csv が ID 省略と解釈し、"A" の既定 ID `event:a:10` が "B" と衝突する。
+        let err = render_csv(&lower_two_events("")).expect_err("empty id must be rejected");
+        assert!(err.contains("empty id"), "{err}");
+        assert!(err.contains("lane `a`"), "{err}");
+        assert!(err.contains("\"A\""), "{err}");
+    }
+
+    #[test]
+    fn export_then_import_round_trips_non_empty_ids() {
+        let csv = render_csv(&lower_two_events("first")).unwrap();
+
+        let tmp = std::env::temp_dir().join(format!(
+            "tdsl_export_roundtrip_id_{:?}_{}.csv",
+            std::thread::current().id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::write(&tmp, &csv).unwrap();
+        let items = super::super::init::parse_csv_items(&tmp).expect("import-csv parse");
+        std::fs::remove_file(&tmp).ok();
+        let snippet = super::super::init::render_imported_csv_items(&items);
+
+        let reconstructed = format!(
+            "timeline \"T\" {{ title \"T\"; unit year; range 0..100; }}\n\
+             lane \"Lane A\" as a {{ kind custom; order 10; }}\n{snippet}"
+        );
+        let file = tdsl_parser::parse(&reconstructed).expect("re-parse");
+        let ir2 = tdsl_core::lower::lower_static(&file).expect("re-lower");
+
+        let ids: Vec<&str> = ir2
+            .items
+            .iter()
+            .map(|item| match item {
+                Item::Span { id, .. } | Item::Event { id, .. } | Item::EventRange { id, .. } => {
+                    id.as_str()
+                }
+            })
+            .collect();
+        assert_eq!(ids, ["first", "event:a:10"]);
     }
 
     // ─── #885: 区切り文字・前後空白を含むタグの export-csv → import-csv 往復 ───
