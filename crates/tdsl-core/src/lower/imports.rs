@@ -11,6 +11,8 @@ use crate::error::LoweringError;
 
 #[cfg(feature = "wikidata")]
 use super::context::LoweringContext;
+#[cfg(feature = "wikidata")]
+use super::declarations::import_item_names;
 
 #[cfg(feature = "wikidata")]
 const MAX_IMPORT_QUERY_RESULTS: usize = 50;
@@ -37,15 +39,28 @@ impl LoweringContext {
 
                 let mut entities = BTreeMap::new();
                 let mut groups: HashMap<String, Vec<String>> = HashMap::new();
-                let mut unnamed_query_index = 0usize;
+                let names = import_item_names(&imp.items);
+                // 参照名 → その名前を宣言した entity の小文字 QID（query は None）。
+                // query 結果のキー（小文字 QID）が別の宣言を奪わないかの検査に使う。
+                let declared: HashMap<&str, Option<String>> = imp
+                    .items
+                    .iter()
+                    .zip(&names)
+                    .map(|(item, name)| {
+                        let qid = match item {
+                            ast::ImportItem::Entity { qid, .. } => Some(qid.to_lowercase()),
+                            ast::ImportItem::Query { .. } => None,
+                        };
+                        (name.as_str(), qid)
+                    })
+                    .collect();
 
-                for item in &imp.items {
+                for (item, name) in imp.items.iter().zip(&names) {
                     match item {
-                        ast::ImportItem::Entity { qid, alias } => {
+                        ast::ImportItem::Entity { qid, .. } => {
                             match client.get_entity(qid, &["ja", "en"]).await {
                                 Ok(entity) => {
-                                    let key = alias.clone().unwrap_or_else(|| qid.to_lowercase());
-                                    entities.insert(key, entity);
+                                    entities.insert(name.clone(), entity);
                                 }
                                 Err(e) => {
                                     self.push_error(LoweringError::Wikidata(e));
@@ -72,9 +87,22 @@ impl LoweringContext {
 
                                     let mut group_keys = Vec::new();
                                     for qid in qids {
+                                        let key = qid.to_lowercase();
+                                        // 同じ QID の entity 宣言と重なるのは同じ実体なので許す。
+                                        if declared
+                                            .get(key.as_str())
+                                            .is_some_and(|q| q.as_deref() != Some(key.as_str()))
+                                        {
+                                            self.push_error(
+                                                LoweringError::DuplicateImportItemName {
+                                                    import: import_alias.clone(),
+                                                    name: key,
+                                                },
+                                            );
+                                            continue;
+                                        }
                                         match client.get_entity(&qid, &["ja", "en"]).await {
                                             Ok(entity) => {
-                                                let key = qid.to_lowercase();
                                                 group_keys.push(key.clone());
                                                 entities.insert(key, entity);
                                             }
@@ -84,13 +112,7 @@ impl LoweringContext {
                                         }
                                     }
 
-                                    if let Some(group_alias) = alias.clone().or_else(|| {
-                                        let name = format!("query_{unnamed_query_index}");
-                                        unnamed_query_index += 1;
-                                        Some(name)
-                                    }) {
-                                        groups.insert(group_alias, group_keys);
-                                    }
+                                    groups.insert(name.clone(), group_keys);
                                 }
                                 Err(e) => {
                                     self.push_error(LoweringError::Wikidata(e));

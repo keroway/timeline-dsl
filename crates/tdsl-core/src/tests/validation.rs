@@ -651,6 +651,10 @@ fn lowering_error_codes_exist_in_catalog() {
         },
         LoweringError::DuplicateImportAlias("x".into()),
         LoweringError::UnsupportedCalendar("x".into()),
+        LoweringError::DuplicateImportItemName {
+            import: "x".into(),
+            name: "y".into(),
+        },
     ];
 
     for err in &samples {
