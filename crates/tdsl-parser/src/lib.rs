@@ -2454,6 +2454,77 @@ timeline "t" {
     }
 
     #[test]
+    fn duplicate_color_map_key_rejected() {
+        assert_duplicate_property(
+            r##"timeline "T" { color_map { war: "#ff0000"; war: "#00ff00"; } }"##,
+            "color_map.war",
+        );
+        // 引用符の有無やブロックの違いがあっても同じキー
+        assert_duplicate_property(
+            r##"timeline "T" { color_map { war: "#ff0000"; } color_map { "war": "#00ff00"; } }"##,
+            "color_map.war",
+        );
+    }
+
+    #[test]
+    fn duplicate_import_policy_rejected() {
+        for body in [
+            "policy keep_manual; policy overwrite_imported;",
+            "policy keep_manual; policy field_priority { label: manual; }",
+            "policy field_priority { label: manual; } policy keep_manual;",
+        ] {
+            assert_duplicate_property(&format!("import wikidata as wd {{ {body} }}"), "policy");
+        }
+    }
+
+    #[test]
+    fn duplicate_field_priority_field_rejected() {
+        for field in ["label", "time", "tags"] {
+            assert_duplicate_property(
+                &format!(
+                    "import wikidata as wd {{ policy field_priority {{ {field}: manual; {field}: merge; }} }}"
+                ),
+                field,
+            );
+        }
+    }
+
+    #[test]
+    fn duplicate_map_and_template_props_rejected() {
+        // `time` は event だけが読む（span では重複より先に対象外として拒否される）。
+        for (target, name, prop) in [
+            ("span", "lane", "lane a;"),
+            ("span", "start", "start claim(P571).year;"),
+            ("span", "end", "end claim(P576).year;"),
+            ("event", "time", "time claim(P585).year;"),
+            ("span", "label", "label label@ja;"),
+            ("span", "tags", r#"tags ["x"];"#),
+            ("span", "expand", "expand claim(P39);"),
+        ] {
+            assert_duplicate_property(&format!("map wd.x to {target} {{ {prop} {prop} }}"), name);
+            assert_duplicate_property(
+                &format!(r#"template "t" as t to {target} {{ {prop} {prop} }}"#),
+                name,
+            );
+        }
+        assert_duplicate_property("apply t to wd { lane a; lane b; }", "lane");
+    }
+
+    #[test]
+    fn multiple_filters_and_distinct_keys_still_accepted() {
+        let map = "map wd.x to span { filter claim(P1) != null; filter claim(P2) != null; }";
+        assert!(parse(map).is_ok());
+        let timeline =
+            r##"timeline "T" { color_map { a: "#ff0000"; } color_map { b: "#00ff00"; } }"##;
+        let file = parse(timeline).unwrap();
+        let ast::Statement::Timeline(t) = &file.statements[0].node else {
+            panic!("expected timeline statement");
+        };
+        let keys: Vec<&str> = t.color_map.iter().map(|(tag, _)| tag.as_str()).collect();
+        assert_eq!(keys, ["a", "b"]);
+    }
+
+    #[test]
     fn single_properties_still_accepted() {
         assert!(parse(r#"timeline "T" { unit year; range 0..10; }"#).is_ok());
         assert!(parse(r#"lane "A" as a { kind custom; color "red"; }"#).is_ok());

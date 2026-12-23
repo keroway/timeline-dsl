@@ -212,6 +212,8 @@ Options that can be attached to `span`, `event`, and `event_range`.
 | `id` | Stable element identifier | `id "span:han";` |
 | `origin` | Origin identifier | `origin imported;` |
 
+> **Specifying a property twice is a parse error.** The `timeline` settings (`title` / `unit` / `range` / `calendar`), the `lane` settings (`kind` / `order` / `color`), the options above, the `import` `policy` (including alongside `policy field_priority { ... }`) and its `label` / `time` / `tags`, the `lane` / `start` / `end` / `time` / `label` / `tags` / `expand` rules of `map` / `template`, and the `lane` override of `apply` may each appear only once per block. The same `color_map` key may appear only once per `timeline`. `filter` rules in `map` / `template` may be repeated and are combined with AND. The second occurrence is rejected as `Duplicate property '<name>'` at its position.
+
 ### import
 
 Declares an import of data from an external source.
@@ -221,7 +223,7 @@ import wikidata as wd {
     entity Q7183 as qin_dynasty;
     entity Q7209 as han_dynasty;
     query "SELECT ?item WHERE { ... }" as samurai;
-    policy merge_by_source;
+    // specify only one policy (simple form: policy merge_by_source;)
     policy field_priority {
         label: manual;    // prefer manually defined labels
         time:  wikidata;  // prefer Wikidata for time values

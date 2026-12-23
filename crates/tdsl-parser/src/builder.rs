@@ -133,9 +133,17 @@ fn build_timeline(pair: Pair<'_, Rule>) -> Result<TimelineBlock> {
             }
             Rule::color_map_block => {
                 for entry in prop.into_inner() {
+                    let location = pair_location_str(&entry);
                     let mut ei = entry.into_inner();
                     let key_pair = ei.next().unwrap();
                     let tag = extract_color_map_key(&key_pair);
+                    // 同じキーは `color_map` ブロックをまたいでも後勝ちになるため拒否する。
+                    if block.color_map.iter().any(|(seen_tag, _)| *seen_tag == tag) {
+                        return Err(ParseError::DuplicateProperty {
+                            name: format!("color_map.{tag}"),
+                            location,
+                        });
+                    }
                     let color = extract_string_literal(&ei.next().unwrap());
                     block.color_map.push((tag, color));
                 }
@@ -313,6 +321,7 @@ fn build_import(pair: Pair<'_, Rule>) -> Result<ImportBlock> {
     let mut alias = None;
     let mut items = Vec::new();
     let mut policy = None;
+    let mut seen = Vec::new();
 
     for item in inner {
         match item.as_rule() {
@@ -338,6 +347,7 @@ fn build_import(pair: Pair<'_, Rule>) -> Result<ImportBlock> {
                 });
             }
             Rule::policy_import => {
+                reject_duplicate(&mut seen, "policy", &item)?;
                 let name = item.into_inner().next().unwrap().as_str();
                 policy = Some(match name {
                     "merge_by_source" => ReimportPolicy::MergeBySource,
@@ -347,9 +357,18 @@ fn build_import(pair: Pair<'_, Rule>) -> Result<ImportBlock> {
                 });
             }
             Rule::field_priority_policy => {
+                reject_duplicate(&mut seen, "policy", &item)?;
                 let mut config = FieldPriorityConfig::default();
+                let mut seen_fields = Vec::new();
                 for decl in item.into_inner() {
                     let rule = decl.as_rule();
+                    let field = match rule {
+                        Rule::label_strategy => "label",
+                        Rule::time_strategy => "time",
+                        Rule::tags_strategy => "tags",
+                        _ => unreachable!("grammar enforces valid fields"),
+                    };
+                    reject_duplicate(&mut seen_fields, field, &decl)?;
                     let strategy_str = decl.into_inner().next().unwrap().as_str();
                     let strategy = match strategy_str {
                         "manual" => FieldStrategy::Manual,
@@ -398,9 +417,10 @@ fn build_template(pair: Pair<'_, Rule>) -> Result<TemplateBlock> {
     // `apply` の override は文法上 `lane` だけなので、template 定義時の検査で
     // apply 展開後の props も覆える（#1099）。
     let mut props = Vec::new();
+    let mut seen = Vec::new();
     for item in inner {
         reject_inapplicable_map_prop(target_type, &item)?;
-        build_map_prop(item, &mut props)?;
+        build_map_prop(item, &mut props, &mut seen)?;
     }
 
     Ok(TemplateBlock {
@@ -419,8 +439,9 @@ fn build_apply(pair: Pair<'_, Rule>) -> Result<ApplyBlock> {
     let import_alias = inner.next().unwrap().as_str().to_string();
 
     let mut overrides = Vec::new();
+    let mut seen = Vec::new();
     for item in inner {
-        build_map_prop(item, &mut overrides)?;
+        build_map_prop(item, &mut overrides, &mut seen)?;
     }
 
     Ok(ApplyBlock {
@@ -438,9 +459,10 @@ fn build_map(pair: Pair<'_, Rule>) -> Result<MapBlock> {
     let target_type = parse_target_type(inner.next().unwrap().into_inner().next().unwrap())?;
 
     let mut props = Vec::new();
+    let mut seen = Vec::new();
     for item in inner {
         reject_inapplicable_map_prop(target_type, &item)?;
-        build_map_prop(item, &mut props)?;
+        build_map_prop(item, &mut props, &mut seen)?;
     }
 
     Ok(MapBlock {
@@ -478,7 +500,25 @@ fn reject_inapplicable_map_prop(target_type: MapTargetType, item: &Pair<'_, Rule
     })
 }
 
-fn build_map_prop(item: Pair<'_, Rule>, props: &mut Vec<MapProp>) -> Result<()> {
+fn build_map_prop(
+    item: Pair<'_, Rule>,
+    props: &mut Vec<MapProp>,
+    seen: &mut Vec<&'static str>,
+) -> Result<()> {
+    // `filter` は複数指定が AND になる仕様なので対象外。
+    let single_value = match item.as_rule() {
+        Rule::map_lane => Some("lane"),
+        Rule::map_start => Some("start"),
+        Rule::map_end => Some("end"),
+        Rule::map_time => Some("time"),
+        Rule::map_label => Some("label"),
+        Rule::map_tags => Some("tags"),
+        Rule::map_expand => Some("expand"),
+        _ => None,
+    };
+    if let Some(name) = single_value {
+        reject_duplicate(seen, name, &item)?;
+    }
     match item.as_rule() {
         Rule::map_lane => {
             props.push(MapProp::Lane(

@@ -270,7 +270,7 @@ span / event / event_range に付与できるオプション。
 > `link` を持つ item の SVG グループは **`<a>` で包まない**。グループは既に `role="group"` と `tabindex="0"` を持つため、包むとフォーカス可能な要素が入れ子になり Tab が二重に止まる。PNG / PDF は `usvg` を通るためアンカーは描画結果に現れない。リンクを押せる形で提供するのはインタラクティブ HTML（`--interactive`）の役割で、SVG は `data-link` を載せるところまで（埋め込みページの JS からは読める）。
 | `color` | アイテム個別色。`color_map` や lane 色より優先 | `color "#3366cc";` |
 
-> **プロパティの重複指定はパースエラー**。`timeline`（`title` / `unit` / `range` / `calendar`）、`lane`（`kind` / `order` / `color`）、および上表の各オプションは 1 ブロックにつき 1 回だけ指定できる。2 回目以降は先行値を黙って上書きせず `Duplicate property '<name>'` として、2 回目の位置を示して拒否する。
+> **プロパティの重複指定はパースエラー**。`timeline`（`title` / `unit` / `range` / `calendar`）、`lane`（`kind` / `order` / `color`）、上表の各オプション、`import` の `policy`（`policy field_priority { ... }` との併記を含む）とその中の `label` / `time` / `tags`、`map` / `template` の `lane` / `start` / `end` / `time` / `label` / `tags` / `expand`、および `apply` の `lane` は 1 ブロックにつき 1 回だけ指定できる。`color_map` の同じキーも 1 つの `timeline` につき 1 回だけである（`map` / `template` の `filter` は複数指定でき、AND になる）。2 回目以降は先行値を黙って上書きせず `Duplicate property '<name>'` として、2 回目の位置を示して拒否する。
 
 ### import
 
@@ -281,7 +281,7 @@ import wikidata as wd {
     entity Q7183 as qin_dynasty;
     entity Q7209 as han_dynasty;
     query "SELECT ?item WHERE { ... }" as samurai;
-    policy merge_by_source;
+    // policy は 1 つだけ指定する（単純な指定の例: policy merge_by_source;）
     policy field_priority {
         label: manual;    // ラベルは手動定義を優先
         time:  wikidata;  // 時刻はWikidataを優先
