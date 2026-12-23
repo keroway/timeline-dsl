@@ -1688,3 +1688,112 @@ async fn multiple_imports_survive_mapping_each_other() {
     );
     assert_eq!(ir.items.len(), 2, "got: {labels:?}");
 }
+
+/// `import wikidata as wd { <body> }` を lowering し、衝突した参照名を返す。
+async fn colliding_names(body: &str, query_results: &[&str]) -> Vec<String> {
+    let src = format!(
+        r#"
+        timeline "T" {{ unit year; range -500..1000; }}
+        lane "Dynasty" as dynasty {{ kind dynasty; order 1; }}
+        import wikidata as wd {{ {body} }}
+    "#
+    );
+    let file = tdsl_parser::parse(&src).unwrap();
+    let mut entities = HashMap::new();
+    entities.insert("Q7183".to_string(), make_entity("Q7183", "秦", -221, -206));
+    entities.insert("Q7209".to_string(), make_entity("Q7209", "漢", -206, 220));
+    let client = MockWikidataClient {
+        entities,
+        query_results: query_results.iter().map(|q| q.to_string()).collect(),
+    };
+
+    match lower::lower_with_wikidata(&file, &client).await {
+        Ok(_) => Vec::new(),
+        Err(errs) => errs
+            .into_iter()
+            .map(|e| {
+                assert!(e.span.is_some(), "位置が無い: {e:?}");
+                match e.error {
+                    error::LoweringError::DuplicateImportItemName { import, name } => {
+                        assert_eq!(import, "wd");
+                        name
+                    }
+                    other => panic!("unexpected error: {other:?}"),
+                }
+            })
+            .collect(),
+    }
+}
+
+/// #1106: 同一 import 内の別名衝突は、後勝ちや entity 優先にせずエラーにする。
+#[tokio::test]
+async fn duplicate_reference_names_within_one_import_are_rejected() {
+    // entity 同士
+    assert_eq!(
+        colliding_names("entity Q7183 as x; entity Q7209 as x;", &[]).await,
+        ["x"]
+    );
+    // query 同士
+    assert_eq!(
+        colliding_names(r#"query "a" as x; query "b" as x;"#, &["Q7183"]).await,
+        ["x"]
+    );
+    // entity と query（宣言順によらない）
+    assert_eq!(
+        colliding_names(r#"entity Q7183 as x; query "a" as x;"#, &["Q7209"]).await,
+        ["x"]
+    );
+    assert_eq!(
+        colliding_names(r#"query "a" as x; entity Q7183 as x;"#, &["Q7209"]).await,
+        ["x"]
+    );
+    // 明示名と自動名（小文字 QID / query_N）
+    assert_eq!(
+        colliding_names("entity Q7183; entity Q7209 as q7183;", &[]).await,
+        ["q7183"]
+    );
+    assert_eq!(
+        colliding_names(r#"entity Q7183 as query_0; query "a";"#, &["Q7209"]).await,
+        ["query_0"]
+    );
+    // query 結果の自動名と明示名
+    assert_eq!(
+        colliding_names(r#"entity Q7183 as q7209; query "a" as x;"#, &["Q7209"]).await,
+        ["q7209"]
+    );
+    assert_eq!(
+        colliding_names(r#"query "a" as q7209;"#, &["Q7209"]).await,
+        ["q7209"]
+    );
+}
+
+/// 同じ実体を entity と query の両方で取り込むのは衝突ではない。
+#[tokio::test]
+async fn query_result_matching_an_entity_of_the_same_qid_is_allowed() {
+    assert!(
+        colliding_names(r#"entity Q7209; query "a" as x;"#, &["Q7209"])
+            .await
+            .is_empty()
+    );
+}
+
+/// 参照名は import ブロックごとに独立している。
+#[tokio::test]
+async fn same_reference_name_in_different_imports_is_allowed() {
+    let src = r#"
+        timeline "T" { unit year; range -500..1000; }
+        lane "Dynasty" as dynasty { kind dynasty; order 1; }
+        import wikidata as a { entity Q7183 as x; }
+        import wikidata as b { entity Q7209 as x; }
+    "#;
+    let file = tdsl_parser::parse(src).unwrap();
+    let mut entities = HashMap::new();
+    entities.insert("Q7183".to_string(), make_entity("Q7183", "秦", -221, -206));
+    entities.insert("Q7209".to_string(), make_entity("Q7209", "漢", -206, 220));
+    let client = MockWikidataClient {
+        entities,
+        query_results: vec![],
+    };
+
+    lower::lower_with_wikidata(&file, &client).await.unwrap();
+}

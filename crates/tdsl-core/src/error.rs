@@ -73,6 +73,16 @@ pub enum LoweringError {
     )]
     DuplicateImportAlias(String),
 
+    /// 1 つの `import` ブロック内で参照名（`<import>.<name>`）が衝突する。
+    ///
+    /// entity / query の alias、省略時の自動名（小文字 QID / `query_N`）、
+    /// query 結果の小文字 QID が対象。以前は後勝ちの上書きや entity 優先で
+    /// `map` の参照先が黙って変わっていた（#1106）。
+    #[error(
+        "Duplicate reference name in import '{import}': '{name}' (`{import}.{name}` would be ambiguous; give each entity/query a distinct `as` alias)"
+    )]
+    DuplicateImportItemName { import: String, name: String },
+
     #[error("Duplicate template alias: {0}")]
     DuplicateTemplate(String),
 
@@ -161,6 +171,7 @@ impl LoweringError {
             Self::FieldPriorityTypeMismatch { .. } => "E114",
             Self::DuplicateImportAlias(_) => "E115",
             Self::UnsupportedCalendar(_) => "E119",
+            Self::DuplicateImportItemName { .. } => "E120",
             // `UnknownTimelineUnit` は E1xx を割り当てていない（カタログにも
             // 節が無い）。コードを付けるならカタログ側の追記とセットで行う。
             Self::UnknownTimelineUnit { .. } => return None,

@@ -536,6 +536,28 @@ import Q8686 as tang_src { entity Q8686 as tang; }
 
 ---
 
+### E120: import ブロック内の参照名の重複
+
+**メッセージ**: `Duplicate reference name in import '{import}': '{name}' (\`{import}.{name}\` would be ambiguous; give each entity/query a distinct \`as\` alias)`
+
+**原因**: 1 つの `import` ブロックの中で、同じ参照名が別々の対象を指しています。参照名は `as` で付けた alias、または省略時の自動名です（`entity` は小文字の QID、`query` は `query_0` から順の連番）。`query` の結果も小文字の QID で参照できるため、その QID と同じ alias を別の `entity` や `query` に付けた場合も衝突します。
+
+**修正方法**: 衝突している `entity` / `query` に別々の alias を付けてください。
+
+```tdsl
+// 誤り（wd.x がどちらか決まらない）
+import wikidata as wd { entity Q7209 as x; entity Q9903 as x; }
+
+// 正しい
+import wikidata as wd { entity Q7209 as han; entity Q9903 as ming; }
+```
+
+別の `import` ブロックどうしで同じ名前を使うのはエラーになりません。同じ QID を `entity`（alias 省略）と `query` の両方で取り込むのも、同じ対象を指すためエラーになりません。
+
+**補足**: 以前は後の宣言で黙って上書きされるか、`entity` が `query` より優先され、`map` の参照先が変わっていました。
+
+---
+
 ### E119: 未対応または未知の calendar
 
 **メッセージ**: `Unsupported calendar: julian (only proleptic_gregorian is supported; julian calendar dates are not implemented)` / `Unsupported calendar: {value} (unknown calendar; supported: proleptic_gregorian)`

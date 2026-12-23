@@ -6,6 +6,25 @@ use crate::ir::{Meta, SUPPORTED_CALENDAR, TimelineUnit, supported_timeline_units
 use super::compare_time_values;
 use super::context::LoweringContext;
 
+/// import ブロック内の各 item が `<import>.<name>` で参照される名前（宣言順）。
+/// Pass 1 の重複検査と Pass 3 の解決で同じ規則を使う。
+pub(super) fn import_item_names(items: &[ast::ImportItem]) -> Vec<String> {
+    let mut unnamed_query_index = 0usize;
+    items
+        .iter()
+        .map(|item| match item {
+            ast::ImportItem::Entity { qid, alias } => {
+                alias.clone().unwrap_or_else(|| qid.to_lowercase())
+            }
+            ast::ImportItem::Query { alias, .. } => alias.clone().unwrap_or_else(|| {
+                let name = format!("query_{unnamed_query_index}");
+                unnamed_query_index += 1;
+                name
+            }),
+        })
+        .collect()
+}
+
 impl LoweringContext {
     /// Pass 1: Collect timeline meta and lane declarations.
     pub(crate) fn pass1_declarations(&mut self, file: &ast::File, line_offsets: Option<&[usize]>) {
@@ -141,7 +160,16 @@ impl LoweringContext {
                     // 検出漏れになる）。
                     let alias = imp.alias.clone().unwrap_or_else(|| imp.source_type.clone());
                     if !self.import_aliases_seen.insert(alias.clone()) {
-                        self.push_error(LoweringError::DuplicateImportAlias(alias));
+                        self.push_error(LoweringError::DuplicateImportAlias(alias.clone()));
+                    }
+                    let mut names = std::collections::HashSet::new();
+                    for name in import_item_names(&imp.items) {
+                        if !names.insert(name.clone()) {
+                            self.push_error(LoweringError::DuplicateImportItemName {
+                                import: alias.clone(),
+                                name,
+                            });
+                        }
                     }
                 }
                 ast::Statement::Template(t) => {
