@@ -3,7 +3,7 @@
 WebAssembly bindings for the [Timeline DSL](https://github.com/keroway/timeline-dsl) compiler.
 Compile `.tdsl` source to JSON IR and render it to SVG / HTML directly in the browser — no server required.
 
-> **Limitation**: Wikidata imports (`import wikidata` / `query`) are **not** resolved in the browser (no network access). Only static `span`, `event`, and `event_range` items are compiled and rendered. Unresolved imports are silently skipped.
+> **Limitation**: Wikidata imports (`import wikidata` / `query`) are **not** resolved in the browser (no network access). Only static `span`, `event`, and `event_range` items are compiled and rendered. The compile and render functions skip `import` and `map` blocks; `check_source` reports an `"info"` diagnostic for each of them.
 
 ## Install
 
@@ -22,6 +22,8 @@ import init, {
   render_html_from_source,
   check_source,
   format_source,
+  lint_source,
+  lint_fix_source,
 } from "@keroway/tdsl-wasm";
 
 // Load the WASM module once at startup.
@@ -50,8 +52,15 @@ const html = render_html_from_source(source);
 // a position (e.g. unknown-lane lowering errors) report line: 0, col: 0.
 const diagnostics = JSON.parse(check_source(source));
 
-// Re-emit normalized source (2-space indent). Comments are not preserved.
+// Re-emit normalized source (2-space indent). Comments are preserved, though
+// comments inside a block are moved to the block's boundary.
 const formatted = format_source(source);
+
+// Lint: returns a JSON array [{code, severity, line, message, fixable}].
+const issues = JSON.parse(lint_source(source));
+
+// Apply the fixable lint issues. Returns the source unchanged if there are none.
+const fixed = lint_fix_source(source);
 ```
 
 ### Render options (`JsRenderOptions`)
@@ -73,6 +82,9 @@ opts.grid = "decade"; // "none" (default) | "decade" | "year" | "month"
 opts.theme = "dark"; // "default" | "dark" | "print" | "pastel"
 opts.show_table = true;
 opts.show_event_labels = true;
+opts.show_legend = true;
+opts.layout_style = "gantt"; // "timeline" (default) | "group-bands" | "gantt" | "zigzag"
+opts.locale = "ja"; // "en" (default) | "ja"
 opts.lane_height = 96; // px per lane; 0 (default) = renderer default (60)
 
 // scale = pixels-per-year; pass 0 for auto.
@@ -88,10 +100,17 @@ default appearance.
 |---|---|---|
 | `orientation` | `"horizontal"`, `"vertical"` | `"horizontal"` |
 | `grid` | `"none"`, `"decade"`, `"year"`, `"month"` | `"none"` |
+| `layout_style` | `"timeline"`, `"group-bands"`, `"gantt"`, `"zigzag"` | `"timeline"` |
 | `theme` | `"default"`, `"dark"`, `"print"`, `"pastel"` | `"default"` |
 | `show_table` | `true`, `false` | `false` |
+| `show_legend` | `true`, `false` | `false` |
 | `show_event_labels` | `true`, `false` | `false` |
 | `lane_height` | px per lane; `0` = renderer default (60) | `0` |
+| `locale` | `"en"`, `"ja"` | `"en"` |
+
+`"zigzag"` supports at most 2 lanes; rendering returns an error beyond that.
+`locale` only changes the prefixes of SVG `aria-label` text (`Event:`, `Span:`,
+`Event range:`, `Lane:`), not text taken from the source.
 
 ## API
 
@@ -100,11 +119,13 @@ default appearance.
 | `init(module_or_path?)` | `(…) => Promise<InitOutput>` | Default export. Loads the `.wasm` binary. Must be awaited before any call. |
 | `compile_to_ir` | `(source: string) => string` | Compile to JSON IR. Throws on compile error. |
 | `render_svg_from_source` | `(source: string, scale: number) => string` | Render SVG. `scale` = pixels-per-year; pass `0` for auto. |
-| `render_svg_from_source_with_options` | `(source: string, scale: number, opts: JsRenderOptions) => string` | Render SVG with explicit options (orientation, grid, theme, table, event labels, `lane_height`). |
+| `render_svg_from_source_with_options` | `(source: string, scale: number, opts: JsRenderOptions) => string` | Render SVG with explicit options (see `JsRenderOptions` above). |
 | `render_html_from_source` | `(source: string) => string` | Render a standalone HTML document. |
 | `render_html_from_source_with_options` | `(source: string, opts: JsRenderOptions) => string` | Render a standalone HTML document with explicit options. |
 | `check_source` | `(source: string) => string` | Diagnostics as a JSON array `[{severity, message, line, col}]`. `line`/`col` are 1-based when a position is available, else `0`. |
-| `format_source` | `(source: string) => string` | Re-emit normalized source from the AST. |
+| `format_source` | `(source: string) => string` | Re-emit normalized source from the AST, preserving comments. Throws on parse error. |
+| `lint_source` | `(source: string) => string` | Lint issues as a JSON array `[{code, severity, line, message, fixable}]`. A parse error is reported as a single `parse_error` entry. |
+| `lint_fix_source` | `(source: string) => string` | Apply the fixable lint issues and re-emit the source, preserving comments. Returns the input unchanged if there is nothing to fix. Throws on parse error. |
 
 Full TypeScript definitions ship with the package (`tdsl_wasm.d.ts`).
 
