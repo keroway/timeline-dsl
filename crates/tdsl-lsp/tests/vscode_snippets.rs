@@ -3,6 +3,7 @@
 use std::collections::BTreeMap;
 
 /// snippet 本文のプレースホルダを展開する。choice は `choice` 番目（範囲外は末尾）を使う。
+/// `\$` エスケープと既定値の参照（定義済み tabstop の `$N` 再掲）は未対応。
 fn expand(body: &str, choice: usize) -> String {
     let mut out = String::new();
     let mut rest = body;
@@ -58,13 +59,18 @@ fn vscode_snippets_parse_with_current_grammar() {
             .map(|line| line.as_str().expect("body の行は文字列"))
             .collect::<Vec<_>>()
             .join("\n");
-        // choice の全候補を検証する（候補数の上限より多めに回す）。
-        for choice in 0..4 {
+        // choice の全候補を検証する。範囲外は末尾に丸めるので、展開結果が変わらなくなれば終わり。
+        let mut previous = None;
+        for choice in 0.. {
             let source = expand(&body, choice);
+            if previous.as_ref() == Some(&source) {
+                break;
+            }
             if let Err(e) = tdsl_parser::parse(&source) {
                 failures.push(format!("{name} (choice {choice}): {e}\n{source}"));
                 break;
             }
+            previous = Some(source);
         }
     }
     assert!(failures.is_empty(), "{}", failures.join("\n\n"));
