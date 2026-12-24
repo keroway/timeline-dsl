@@ -1,4 +1,5 @@
 use std::collections::HashSet;
+use std::collections::btree_map::Entry;
 
 use crate::ir::{ImportRecord, Item, Lane, Meta, SourceRecord, TimeParts, TimelineIr};
 use crate::validate::compare_ir_time;
@@ -10,6 +11,8 @@ pub type MergeWarnings = Vec<String>;
 ///
 /// Strategy:
 /// - `meta`: first IR wins; `range` expands to cover all files.
+/// - `meta.color_map`: union by key, first occurrence wins; a different color for
+///   the same key emits a warning.
 /// - `lanes`: first occurrence of each lane ID wins; duplicates emit a warning.
 /// - `items`: all items concatenated; duplicate IDs are suffixed with `_<n>`.
 /// - `imports`/`sources`: union by `qid`/`id`, first occurrence wins.
@@ -75,7 +78,20 @@ pub fn merge_irs(irs: Vec<TimelineIr>) -> (TimelineIr, MergeWarnings) {
 
         // Merge color_map (first occurrence per key wins).
         for (k, v) in other.meta.color_map {
-            meta.color_map.entry(k).or_insert(v);
+            match meta.color_map.entry(k) {
+                Entry::Vacant(slot) => {
+                    slot.insert(v);
+                }
+                Entry::Occupied(slot) => {
+                    if *slot.get() != v {
+                        warnings.push(format!(
+                            "color_map key '{}' already defined as '{}'; discarding '{v}' from merged file",
+                            slot.key(),
+                            slot.get()
+                        ));
+                    }
+                }
+            }
         }
 
         // Merge lanes.
@@ -466,6 +482,38 @@ mod tests {
         assert_eq!(merged.lanes.len(), 1); // duplicate skipped
         assert_eq!(warnings.len(), 1);
         assert!(warnings[0].contains("lane 'a'"));
+    }
+
+    fn make_ir_with_colors(colors: &[(&str, &str)]) -> TimelineIr {
+        let mut ir = make_ir("A", (0, 100), vec![], vec![]);
+        ir.meta.color_map = colors
+            .iter()
+            .map(|(k, v)| (k.to_string(), v.to_string()))
+            .collect();
+        ir
+    }
+
+    #[test]
+    fn merge_conflicting_color_map_key_emits_warning() {
+        let ir1 = make_ir_with_colors(&[("war", "#ff0000")]);
+        let ir2 = make_ir_with_colors(&[("war", "#0000ff")]);
+        let (merged, warnings) = merge_irs(vec![ir1, ir2]);
+        assert_eq!(merged.meta.color_map["war"], "#ff0000"); // first wins
+        assert_eq!(
+            warnings,
+            vec![
+                "color_map key 'war' already defined as '#ff0000'; discarding '#0000ff' from merged file"
+            ]
+        );
+    }
+
+    #[test]
+    fn merge_same_or_distinct_color_map_keys_emit_no_warning() {
+        let ir1 = make_ir_with_colors(&[("war", "#ff0000")]);
+        let ir2 = make_ir_with_colors(&[("war", "#ff0000"), ("peace", "#00ff00")]);
+        let (merged, warnings) = merge_irs(vec![ir1, ir2]);
+        assert!(warnings.is_empty());
+        assert_eq!(merged.meta.color_map.len(), 2);
     }
 
     #[test]

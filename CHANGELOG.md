@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **`merge` が `color_map` の同じキーに指定された異なる色を無警告で捨てていたのを修正**: 先に指定したファイルの色を採用する規則は変えず、キー名・採用した色・捨てた色を警告に出す（#1130）
 - **`export-csv` が空文字の ID を空欄として書き出し、往復で自動生成 ID に変わっていたのを修正**: `import-csv` は空欄を ID 省略として扱うため、他の item の ID と衝突しえた。該当する item があるとレーン・種別・ラベルを示すエラーで終了し、CSV を出力しない。**挙動変更**: `id ""` を含む入力の `export-csv` はこれまで成功していたが失敗するようになる（#1108）
 - **同じ `import` ブロック内の参照名の衝突で `map` の参照先が黙って変わっていたのを修正**: `entity` / `query` の alias・自動名・`query` 結果の小文字 QID が別々の対象を指す場合は E120 エラーにする。**挙動変更**: 衝突を含む既存の `.tdsl` はエラーになる。**Rust API の変更**: `tdsl_core::error::LoweringError` に `DuplicateImportItemName` を追加した（#1106）
 - **Wikidata の `claim(P)` / qualifier 参照が rank=preferred を無視していたのを修正**: `expand` なしの `claim()` と `qualifier_claim()` は、preferred の Statement があればその先頭、なければ deprecated でない先頭を採用する（Wikidata の truthy 値と同じ）。**挙動変更**: 同じプロパティに normal と preferred が並ぶエンティティでは、これまでと異なる値が年表に入りうる（#1112）
