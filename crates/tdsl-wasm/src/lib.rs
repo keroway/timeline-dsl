@@ -15,8 +15,8 @@ pub fn main() {
 /// Format TDSL source by re-emitting from the AST.
 ///
 /// Parses `source` and re-emits a normalized form (2-space indent, single blank line
-/// between top-level statements). Comments in the original source are **not preserved**
-/// because they are skipped at the PEG layer.
+/// between top-level statements). Comments are preserved: top-level comments keep their
+/// position, while comments inside a block are moved to the block's boundary.
 /// Returns Ok(formatted_source) on success, Err(parse_error_message) on parse failure.
 #[wasm_bindgen]
 pub fn format_source(source: &str) -> Result<String, JsValue> {
@@ -1290,8 +1290,9 @@ pub fn lint_source(source: &str) -> String {
 ///   (callers can compare lengths / equality to detect a no-op).
 /// - On parse failure, returns `Err(parse_error_message)`.
 ///
-/// Comments are not preserved because `tdsl-parser` skips them at the PEG layer,
-/// matching the behavior of `format_source` and the `tdsl lint --fix` CLI.
+/// Comments are preserved: top-level comments keep their position, while comments
+/// inside a block are moved to the block's boundary, matching the behavior of
+/// `format_source` and the `tdsl lint --fix` CLI.
 #[wasm_bindgen]
 pub fn lint_fix_source(source: &str) -> Result<String, JsValue> {
     match tdsl_core::lint::fix_source(source) {
