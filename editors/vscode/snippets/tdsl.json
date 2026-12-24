@@ -3,11 +3,11 @@
     "prefix": "tl",
     "body": [
       "timeline \"${1:タイトル}\" {",
-      "\tunit year",
-      "\trange ${2:1900} to ${3:2000}",
+      "\tunit year;",
+      "\trange ${2:1900}..${3:2000};",
+      "}",
       "",
-      "\tlane \"${4:レーン名}\" as ${5:lane_id} {}",
-      "}"
+      "lane \"${4:レーン名}\" as ${5:lane_id} {}"
     ],
     "description": "timeline ブロック基本形"
   },
@@ -15,11 +15,11 @@
     "prefix": "tl-day",
     "body": [
       "timeline \"${1:タイトル}\" {",
-      "\tunit day",
-      "\trange ${2:2025-01-01} to ${3:2025-12-31}",
+      "\tunit day;",
+      "\trange ${2:2025-01-01}..${3:2025-12-31};",
+      "}",
       "",
-      "\tlane \"${4:レーン名}\" as ${5:lane_id} {}",
-      "}"
+      "lane \"${4:レーン名}\" as ${5:lane_id} {}"
     ],
     "description": "timeline ブロック（unit day, 日精度 range）"
   },
@@ -33,72 +33,50 @@
   "Span item": {
     "prefix": "span",
     "body": [
-      "span \"${1:タイトル}\" {",
-      "\tlane ${2:lane_id}",
-      "\tstart ${3:1900}",
-      "\tend ${4:1950}",
-      "}"
+      "span ${1:lane_id} ${2:1900}..${3:1950} \"${4:ラベル}\" {};"
     ],
     "description": "span アイテム（年精度）"
   },
   "Span item (day precision)": {
     "prefix": "span-day",
     "body": [
-      "span \"${1:タイトル}\" {",
-      "\tlane ${2:lane_id}",
-      "\tstart ${3:2025-01-15}",
-      "\tend ${4:2025-04-30}",
-      "}"
+      "span ${1:lane_id} ${2:2025-01-15}..${3:2025-04-30} \"${4:ラベル}\" {};"
     ],
     "description": "span アイテム（YYYY-MM-DD 月日精度）"
   },
   "Span item (month precision)": {
     "prefix": "span-month",
     "body": [
-      "span \"${1:タイトル}\" {",
-      "\tlane ${2:lane_id}",
-      "\tstart ${3:2025-04}",
-      "\tend ${4:2025-09}",
-      "}"
+      "span ${1:lane_id} ${2:2025-04}..${3:2025-09} \"${4:ラベル}\" {};"
     ],
     "description": "span アイテム（YYYY-MM 月精度）"
   },
   "Event item": {
     "prefix": "event",
     "body": [
-      "event \"${1:タイトル}\" {",
-      "\tlane ${2:lane_id}",
-      "\tat ${3:1945}",
-      "}"
+      "event ${1:lane_id} ${2:1945} \"${3:ラベル}\" {};"
     ],
     "description": "event アイテム（年精度）"
   },
   "Event item (day precision)": {
     "prefix": "event-day",
     "body": [
-      "event \"${1:タイトル}\" {",
-      "\tlane ${2:lane_id}",
-      "\tat ${3:1969-07-20}",
-      "}"
+      "event ${1:lane_id} ${2:1969-07-20} \"${3:ラベル}\" {};"
     ],
     "description": "event アイテム（YYYY-MM-DD 月日精度）"
   },
   "Event range item": {
     "prefix": "event_range",
     "body": [
-      "event_range \"${1:タイトル}\" {",
-      "\tlane ${2:lane_id}",
-      "\tstart ${3:1939-09-01}",
-      "\tend ${4:1945-09-02}",
-      "}"
+      "event_range ${1:lane_id} ${2:1939-09-01}..${3:1945-09-02} \"${4:ラベル}\" {};"
     ],
     "description": "event_range アイテム（YYYY-MM-DD 月日精度）"
   },
   "Import block": {
     "prefix": "import",
     "body": [
-      "import {",
-      "\twd ${1:Q12345} as ${2:entity_key}",
+      "import wikidata as ${1:wd} {",
+      "\tentity ${2:Q12345} as ${3:alias};",
       "}"
     ],
     "description": "Wikidata import ブロック"
@@ -106,11 +84,11 @@
   "Map block": {
     "prefix": "map",
     "body": [
-      "map ${1:entity_key} to wd {",
-      "\ttarget_type ${2|span,event,event_range|}",
-      "\tlabel wd.${1}.label",
-      "\tstart claim(${3:P571}).year",
-      "\tend claim(${4:P576}).year",
+      "map ${1:wd}.${2:alias} to ${3|span,event_range|} {",
+      "\tlane ${4:lane_id};",
+      "\tstart claim(${5:P571}).year;",
+      "\tend claim(${6:P576}).year;",
+      "\tlabel label@ja ?? label@en;",
       "}"
     ],
     "description": "map ブロック"
@@ -118,8 +96,11 @@
   "Template definition": {
     "prefix": "template",
     "body": [
-      "template ${1:mytemplate} {",
-      "\tformat \"${2:{label} ({start}〜{end})}\"",
+      "template \"${1:テンプレート名}\" as ${2:mytemplate} to ${3|span,event_range|} {",
+      "\tlane ${4:lane_id};",
+      "\tstart claim(${5:P571}).year;",
+      "\tend claim(${6:P576}).year;",
+      "\tlabel label@ja ?? label@en;",
       "}"
     ],
     "description": "template 定義"
