@@ -497,7 +497,7 @@ impl<'a> LayoutModel<'a> {
         // the range is allocated.
         let tick_step =
             pick_tick_step(year_max.saturating_sub(year_min), opts.scale, AXIS_LABEL_PX);
-        check_axis_limits(time_span, tick_step, &ir.meta.unit, &opts)?;
+        check_axis_limits(time_span, tick_step, &ir.meta, &opts)?;
 
         // #565: Zigzag is mutually exclusive with the #549 bar sub-row stacking
         // (an alternative overlap-avoidance strategy), and only applies when the
@@ -930,22 +930,8 @@ impl<'a> LayoutModel<'a> {
         if self.ir.meta.unit != "hour" {
             return Vec::new();
         }
-
-        let pixels_per_hour = self.opts.scale / (365.25 * 24.0);
-        // Require at least ~6px per tick at the coarsest step (12h); below that,
-        // don't render (falls back to whatever coarser ticks are visible).
-        if pixels_per_hour * 12.0 < 6.0 {
+        let Some(step) = subday_step_seconds("hour", self.opts.scale) else {
             return Vec::new();
-        }
-
-        let step: u8 = if pixels_per_hour >= 6.0 {
-            1
-        } else if pixels_per_hour >= 2.0 {
-            3
-        } else if pixels_per_hour >= 1.0 {
-            6
-        } else {
-            12
         };
 
         let Some((mut current, end)) = self.subday_range_bounds() else {
@@ -956,7 +942,7 @@ impl<'a> LayoutModel<'a> {
         while current <= end {
             let (year, month, day, hour, _) = current;
             ticks.push((year, month, day, hour));
-            current = advance_time_minutes(current, i64::from(step) * 60);
+            current = advance_time_minutes(current, i64::from(step / 60));
         }
         ticks
     }
@@ -970,20 +956,8 @@ impl<'a> LayoutModel<'a> {
         if self.ir.meta.unit != "minute" {
             return Vec::new();
         }
-
-        let pixels_per_minute = self.opts.scale / (365.25 * 24.0 * 60.0);
-        if pixels_per_minute * 30.0 < 6.0 {
+        let Some(step) = subday_step_seconds("minute", self.opts.scale) else {
             return Vec::new();
-        }
-
-        let step: u8 = if pixels_per_minute >= 6.0 {
-            1
-        } else if pixels_per_minute >= 1.2 {
-            5
-        } else if pixels_per_minute >= 0.4 {
-            15
-        } else {
-            30
         };
 
         let Some((mut current, end)) = self.subday_range_bounds() else {
@@ -994,7 +968,7 @@ impl<'a> LayoutModel<'a> {
         while current <= end {
             let (year, month, day, hour, minute) = current;
             ticks.push((year, month, day, hour, minute));
-            current = advance_time_minutes(current, i64::from(step));
+            current = advance_time_minutes(current, i64::from(step / 60));
         }
         ticks
     }
@@ -1010,23 +984,11 @@ impl<'a> LayoutModel<'a> {
         if self.ir.meta.unit != "second" {
             return Vec::new();
         }
-
-        let pixels_per_second = self.opts.scale / (365.25 * 24.0 * 60.0 * 60.0);
-        if pixels_per_second * 30.0 < 6.0 {
+        let Some(step) = subday_step_seconds("second", self.opts.scale) else {
             return Vec::new();
-        }
-
-        let step: u8 = if pixels_per_second >= 6.0 {
-            1
-        } else if pixels_per_second >= 1.2 {
-            5
-        } else if pixels_per_second >= 0.4 {
-            15
-        } else {
-            30
         };
 
-        let Some((mut current, end)) = self.subday_range_bounds_sec() else {
+        let Some((mut current, end)) = subday_range_bounds_sec(&self.ir.meta) else {
             return Vec::new();
         };
 
@@ -1058,32 +1020,6 @@ impl<'a> LayoutModel<'a> {
                 meta.range_end_day?,
                 meta.range_end_hour.unwrap_or(23),
                 meta.range_end_minute.unwrap_or(59),
-            ),
-        ))
-    }
-
-    /// Second-precision variant of [`Self::subday_range_bounds`] for `unit
-    /// second` (#614). Requires month/day precision on both endpoints; hour
-    /// defaults to 0/23, minute defaults to 0/59, second defaults to 0/59 when
-    /// unspecified (mirrors `subday_range_bounds`'s hour/minute defaults).
-    fn subday_range_bounds_sec(&self) -> Option<(TimeTupleSec, TimeTupleSec)> {
-        let meta = &self.ir.meta;
-        Some((
-            (
-                meta.range.0,
-                meta.range_start_month?,
-                meta.range_start_day?,
-                meta.range_start_hour.unwrap_or(0),
-                meta.range_start_minute.unwrap_or(0),
-                meta.range_start_second.unwrap_or(0),
-            ),
-            (
-                meta.range.1,
-                meta.range_end_month?,
-                meta.range_end_day?,
-                meta.range_end_hour.unwrap_or(23),
-                meta.range_end_minute.unwrap_or(59),
-                meta.range_end_second.unwrap_or(59),
             ),
         ))
     }
@@ -2682,10 +2618,107 @@ pub const MAX_AXIS_PX: f64 = 1_000_000_000.0;
 /// Largest number of axis ticks or grid lines that will be generated (#1135).
 pub const MAX_AXIS_POSITIONS: u64 = 1_000_000;
 
+/// Seconds between sub-day minor ticks for `unit`, or `None` when the unit has
+/// none or the scale is too small to draw even the coarsest step.
+///
+/// Every step is chosen so that ticks are at least about 6px apart.
+fn subday_step_seconds(unit: &str, scale: f64) -> Option<u32> {
+    let pixels_per_second = scale / (365.25 * 24.0 * 60.0 * 60.0);
+    match unit {
+        "hour" => {
+            let per_hour = pixels_per_second * 3600.0;
+            if per_hour * 12.0 < 6.0 {
+                None
+            } else if per_hour >= 6.0 {
+                Some(3600)
+            } else if per_hour >= 2.0 {
+                Some(3 * 3600)
+            } else if per_hour >= 1.0 {
+                Some(6 * 3600)
+            } else {
+                Some(12 * 3600)
+            }
+        }
+        "minute" => {
+            let per_minute = pixels_per_second * 60.0;
+            if per_minute * 30.0 < 6.0 {
+                None
+            } else if per_minute >= 6.0 {
+                Some(60)
+            } else if per_minute >= 1.2 {
+                Some(5 * 60)
+            } else if per_minute >= 0.4 {
+                Some(15 * 60)
+            } else {
+                Some(30 * 60)
+            }
+        }
+        "second" => {
+            if pixels_per_second * 30.0 < 6.0 {
+                None
+            } else if pixels_per_second >= 6.0 {
+                Some(1)
+            } else if pixels_per_second >= 1.2 {
+                Some(5)
+            } else if pixels_per_second >= 0.4 {
+                Some(15)
+            } else {
+                Some(30)
+            }
+        }
+        _ => None,
+    }
+}
+
+/// Second-precision declared bounds for sub-day axes (#614). Requires month/day
+/// precision on both endpoints; hour defaults to 0/23, minute and second to
+/// 0/59 when unspecified (mirrors `LayoutModel::subday_range_bounds`).
+fn subday_range_bounds_sec(meta: &tdsl_core::ir::Meta) -> Option<(TimeTupleSec, TimeTupleSec)> {
+    Some((
+        (
+            meta.range.0,
+            meta.range_start_month?,
+            meta.range_start_day?,
+            meta.range_start_hour.unwrap_or(0),
+            meta.range_start_minute.unwrap_or(0),
+            meta.range_start_second.unwrap_or(0),
+        ),
+        (
+            meta.range.1,
+            meta.range_end_month?,
+            meta.range_end_day?,
+            meta.range_end_hour.unwrap_or(23),
+            meta.range_end_minute.unwrap_or(59),
+            meta.range_end_second.unwrap_or(59),
+        ),
+    ))
+}
+
+/// Number of sub-day minor ticks the declared range would produce.
+fn subday_tick_count(meta: &tdsl_core::ir::Meta, scale: f64) -> f64 {
+    let Some(step) = subday_step_seconds(&meta.unit, scale) else {
+        return 0.0;
+    };
+    let Some((start, end)) = subday_range_bounds_sec(meta) else {
+        return 0.0;
+    };
+    let year_frac = |(year, month, day, hour, minute, second): TimeTupleSec| {
+        to_year_frac_with_second(
+            year,
+            Some(month),
+            Some(day),
+            Some(hour),
+            Some(minute),
+            Some(second),
+        )
+    };
+    (year_frac(end) - year_frac(start)) * 365.25 * 24.0 * 60.0 * 60.0 / f64::from(step)
+}
+
 fn check_axis_limits(
     time_span: f64,
     tick_step: i64,
-    unit: &str,
+    meta: &tdsl_core::ir::Meta,
     opts: &RenderOptions,
 ) -> Result<(), RenderError> {
     let axis_px = time_span * opts.scale;
@@ -2704,10 +2737,9 @@ fn check_axis_limits(
         GridStyle::Year => 1.0,
         GridStyle::Month => 12.0,
     };
-    // Upper estimate of the minor ticks (`month_ticks` / `day_ticks`), which
-    // walk the whole year range. Sub-day ticks are bounded by the declared
-    // date range instead and are not counted here.
-    let minor_per_year = match unit {
+    // Upper estimate of the minor ticks. `month_ticks` / `day_ticks` walk the
+    // whole year range; sub-day ticks are bounded by the declared date range.
+    let minor_per_year = match meta.unit.as_str() {
         "month" if opts.scale / 12.0 >= 1.0 => 12.0,
         "day" if opts.scale / 365.25 >= 0.5 => {
             // At least 6px apart, and never denser than one per day.
@@ -2716,7 +2748,9 @@ fn check_axis_limits(
         _ => 0.0,
     };
     let ticks = time_span / tick_step as f64;
-    let count = ticks.max(time_span * f64::max(grid_per_year, minor_per_year));
+    let count = ticks
+        .max(time_span * f64::max(grid_per_year, minor_per_year))
+        .max(subday_tick_count(meta, opts.scale));
     if count > MAX_AXIS_POSITIONS as f64 {
         return Err(RenderError::TooManyAxisPositions {
             count: count as u64,
@@ -2981,6 +3015,37 @@ mod tests {
             ..RenderOptions::default()
         };
         let err = compute_err((0, 100_000), opts);
+        assert!(
+            matches!(err, RenderError::TooManyAxisPositions { .. }),
+            "{err:?}"
+        );
+    }
+
+    /// #1135: a few years at one-second ticks fit the pixel limit but not the
+    /// tick limit.
+    #[test]
+    fn oversized_subday_ticks_are_an_error() {
+        let ir = TimelineIr {
+            meta: tdsl_core::ir::Meta {
+                unit: "second".into(),
+                range_start_month: Some(1),
+                range_start_day: Some(1),
+                range_end_month: Some(12),
+                range_end_day: Some(31),
+                ..mk_meta((2000, 2001))
+            },
+            lanes: vec![],
+            items: vec![],
+            imports: vec![],
+            sources: vec![],
+        };
+        let opts = RenderOptions {
+            scale: 365.25 * 24.0 * 60.0 * 60.0 * 6.0,
+            ..RenderOptions::default()
+        };
+        let err = LayoutModel::compute(&ir, opts)
+            .map(|_| ())
+            .expect_err("oversized sub-day ticks must be rejected");
         assert!(
             matches!(err, RenderError::TooManyAxisPositions { .. }),
             "{err:?}"
