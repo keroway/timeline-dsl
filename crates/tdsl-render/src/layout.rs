@@ -474,7 +474,7 @@ impl<'a> LayoutModel<'a> {
             (year_min, year_max)
         } else if year_max == year_min {
             // 同一年内のレンジ（例: range 1939-09..1939-10）: items から導出せず一年幅を確保
-            (year_min, year_max + 1)
+            (year_min, year_max.saturating_add(1))
         } else {
             // range が degenerate な場合は items から導出する。導出もできない
             // (日付を持つ item が 1 つも無い) 場合は、以前は (0, 2000) という
@@ -490,7 +490,14 @@ impl<'a> LayoutModel<'a> {
         lanes_ordered.sort_by_key(|l| (l.order, l.id.clone()));
 
         let is_vertical = opts.orientation == Orientation::Vertical;
-        let time_span = (year_max - year_min) as f64;
+        // i128: an i64 subtraction overflows for extreme ranges.
+        let time_span = (i128::from(year_max) - i128::from(year_min)) as f64;
+
+        // #1135: reject axes too large to draw before anything proportional to
+        // the range is allocated.
+        let tick_step =
+            pick_tick_step(year_max.saturating_sub(year_min), opts.scale, AXIS_LABEL_PX);
+        check_axis_limits(time_span, tick_step, &ir.meta.unit, &opts)?;
 
         // #565: Zigzag is mutually exclusive with the #549 bar sub-row stacking
         // (an alternative overlap-avoidance strategy), and only applies when the
@@ -616,8 +623,6 @@ impl<'a> LayoutModel<'a> {
             }
             (false, false) => body_height,
         };
-
-        let tick_step = pick_tick_step(year_max - year_min, opts.scale, AXIS_LABEL_PX);
 
         // lane_colors: palette-assigned CSS color per lane ID.
         // When use_css_vars is true the value is a CSS custom property reference
@@ -1085,17 +1090,7 @@ impl<'a> LayoutModel<'a> {
 
     /// Tick positions (year values) within [year_min, year_max], inclusive of year_min if aligned.
     pub fn ticks(&self) -> Vec<i64> {
-        let step = self.tick_step.max(1);
-        let first = div_floor(self.year_min, step) * step;
-        let mut ticks = Vec::new();
-        let mut y = first;
-        while y <= self.year_max {
-            if y >= self.year_min {
-                ticks.push(y);
-            }
-            y += step;
-        }
-        ticks
+        multiples_in_range(self.year_min, self.year_max, self.tick_step.max(1))
     }
 
     /// The `GridStyle` actually used for grid-line rendering (#564).
@@ -1129,18 +1124,10 @@ impl<'a> LayoutModel<'a> {
     pub fn grid_positions(&self) -> Vec<f64> {
         match self.effective_grid_style() {
             GridStyle::None => Vec::new(),
-            GridStyle::Decade => {
-                let first = div_floor(self.year_min, 10) * 10;
-                let mut positions = Vec::new();
-                let mut y = first;
-                while y <= self.year_max {
-                    if y >= self.year_min {
-                        positions.push(y as f64);
-                    }
-                    y += 10;
-                }
-                positions
-            }
+            GridStyle::Decade => multiples_in_range(self.year_min, self.year_max, 10)
+                .into_iter()
+                .map(|y| y as f64)
+                .collect(),
             GridStyle::Year => (self.year_min..=self.year_max).map(|y| y as f64).collect(),
             GridStyle::Month => {
                 let mut positions = Vec::new();
@@ -2680,13 +2667,84 @@ fn derive_range_from_items(ir: &TimelineIr) -> Option<(i64, i64)> {
     }
     match (min, max) {
         (Some(a), Some(b)) if b > a => Some((a, b)),
-        (Some(a), Some(b)) => Some((a - 10, b + 10)),
+        (Some(a), Some(b)) => Some((a.saturating_sub(10), b.saturating_add(10))),
         _ => None,
     }
 }
 
+/// Longest time axis (px) that will be laid out (#1135).
+///
+/// Deliberately loose: the axis always spans whole years, so a `unit second`
+/// timeline of a few hours is legitimately hundreds of millions of px wide.
+/// The cost of drawing is bounded by [`MAX_AXIS_POSITIONS`].
+pub const MAX_AXIS_PX: f64 = 1_000_000_000.0;
+
+/// Largest number of axis ticks or grid lines that will be generated (#1135).
+pub const MAX_AXIS_POSITIONS: u64 = 1_000_000;
+
+fn check_axis_limits(
+    time_span: f64,
+    tick_step: i64,
+    unit: &str,
+    opts: &RenderOptions,
+) -> Result<(), RenderError> {
+    let axis_px = time_span * opts.scale;
+    if axis_px.is_nan() || axis_px > MAX_AXIS_PX {
+        return Err(RenderError::AxisTooLong {
+            pixels: axis_px,
+            limit: MAX_AXIS_PX,
+        });
+    }
+
+    // Same rule as `LayoutModel::effective_grid_style`.
+    let grid_per_year = match opts.grid {
+        GridStyle::None if opts.layout_style == LayoutStyle::Gantt => 12.0,
+        GridStyle::None => 0.0,
+        GridStyle::Decade => 0.1,
+        GridStyle::Year => 1.0,
+        GridStyle::Month => 12.0,
+    };
+    // Upper estimate of the minor ticks (`month_ticks` / `day_ticks`), which
+    // walk the whole year range. Sub-day ticks are bounded by the declared
+    // date range instead and are not counted here.
+    let minor_per_year = match unit {
+        "month" if opts.scale / 12.0 >= 1.0 => 12.0,
+        "day" if opts.scale / 365.25 >= 0.5 => {
+            // At least 6px apart, and never denser than one per day.
+            (opts.scale / 6.0).min(365.25)
+        }
+        _ => 0.0,
+    };
+    let ticks = time_span / tick_step as f64;
+    let count = ticks.max(time_span * f64::max(grid_per_year, minor_per_year));
+    if count > MAX_AXIS_POSITIONS as f64 {
+        return Err(RenderError::TooManyAxisPositions {
+            count: count as u64,
+            limit: MAX_AXIS_POSITIONS,
+        });
+    }
+    Ok(())
+}
+
+/// Multiples of `step` (> 0) within `[min, max]`. Computed in i128 so that
+/// ranges near the i64 limits neither overflow nor loop forever.
+fn multiples_in_range(min: i64, max: i64, step: i64) -> Vec<i64> {
+    let step_wide = i128::from(step);
+    let mut y = i128::from(div_floor(min, step)) * step_wide;
+    let mut values = Vec::new();
+    while y <= i128::from(max) {
+        if y >= i128::from(min) {
+            values.push(y as i64);
+        }
+        y += step_wide;
+    }
+    values
+}
+
 /// Pick a tick step so that labels do not visually overlap.
 /// `step * scale` must be at least `label_px + 8` px (minimum inter-label gap).
+/// Beyond the fixed candidates the step continues as 1, 2, 5 times a power of
+/// ten (#1135).
 fn pick_tick_step(range: i64, scale: f64, label_px: f64) -> i64 {
     if range <= 0 {
         return 1;
@@ -2700,7 +2758,18 @@ fn pick_tick_step(range: i64, scale: f64, label_px: f64) -> i64 {
             return step;
         }
     }
-    10000
+    let mut largest = 10_000_i64;
+    let mut magnitude = Some(10_000_i64);
+    while let Some(base) = magnitude {
+        for step in [1, 2, 5].iter().filter_map(|m| base.checked_mul(*m)) {
+            if (step as f64) * scale >= min_pitch {
+                return step;
+            }
+            largest = step;
+        }
+        magnitude = base.checked_mul(10);
+    }
+    largest
 }
 
 fn div_floor(a: i64, b: i64) -> i64 {
@@ -2869,6 +2938,66 @@ mod tests {
         assert_eq!(pick_tick_step(100, 1.0, 40.0), 50);
         // scale=0.5 → step=100 (100*0.5=50 ≥ 48)
         assert_eq!(pick_tick_step(2500, 0.5, 40.0), 100);
+    }
+
+    /// #1135: beyond the fixed candidates the pitch invariant must still hold.
+    #[test]
+    fn tick_step_no_overlap_for_long_ranges() {
+        assert_eq!(pick_tick_step(100_000, 0.001, 40.0), 50_000);
+        assert_eq!(pick_tick_step(13_800_000_000, 0.0001, 40.0), 500_000);
+        for scale in [1e-12_f64, 1e-9, 1e-6, 0.001, 0.0047, 0.0096] {
+            let step = pick_tick_step(i64::MAX, scale, 40.0);
+            assert!(step as f64 * scale >= 48.0, "scale={scale}: step={step}");
+        }
+    }
+
+    fn compute_err(range: (i64, i64), opts: RenderOptions) -> RenderError {
+        let ir = TimelineIr {
+            meta: mk_meta(range),
+            lanes: vec![mk_lane("a")],
+            items: vec![],
+            imports: vec![],
+            sources: vec![],
+        };
+        LayoutModel::compute(&ir, opts)
+            .map(|_| ())
+            .expect_err("oversized axis must be rejected")
+    }
+
+    /// #1135: these used to loop for ~1e15 ticks instead of failing.
+    #[test]
+    fn oversized_axis_is_an_error() {
+        for range in [(0, i64::MAX), (i64::MIN, i64::MAX), (0, 13_800_000_000)] {
+            let err = compute_err(range, RenderOptions::default());
+            assert!(matches!(err, RenderError::AxisTooLong { .. }), "{err:?}");
+        }
+    }
+
+    #[test]
+    fn oversized_grid_is_an_error() {
+        let opts = RenderOptions {
+            scale: 0.001,
+            grid: GridStyle::Month,
+            ..RenderOptions::default()
+        };
+        let err = compute_err((0, 100_000), opts);
+        assert!(
+            matches!(err, RenderError::TooManyAxisPositions { .. }),
+            "{err:?}"
+        );
+    }
+
+    #[test]
+    fn ticks_near_i64_max_terminate() {
+        let ir = TimelineIr {
+            meta: mk_meta((i64::MAX - 100, i64::MAX)),
+            lanes: vec![],
+            items: vec![],
+            imports: vec![],
+            sources: vec![],
+        };
+        let layout = LayoutModel::compute(&ir, RenderOptions::default()).unwrap();
+        assert_eq!(layout.ticks().len(), 4);
     }
 
     #[test]
