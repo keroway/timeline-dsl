@@ -76,6 +76,26 @@ pub enum RenderError {
         /// The declared range end.
         end: i64,
     },
+    /// The time axis (range × scale) is too long to draw (#1135).
+    #[error(
+        "time axis would be {pixels:.0}px long, exceeding the limit of {limit:.0}px; narrow the range or use a smaller scale"
+    )]
+    AxisTooLong {
+        /// Required axis length in pixels.
+        pixels: f64,
+        /// The maximum allowed length.
+        limit: f64,
+    },
+    /// The range needs more axis ticks or grid lines than can be drawn (#1135).
+    #[error(
+        "time axis needs {count} ticks or grid lines, exceeding the limit of {limit}; narrow the range or use a coarser grid"
+    )]
+    TooManyAxisPositions {
+        /// Required number of positions.
+        count: u64,
+        /// The maximum allowed number.
+        limit: u64,
+    },
     /// SVG formatting failed.
     #[error("SVG formatting failed: {0}")]
     Fmt(#[from] std::fmt::Error),

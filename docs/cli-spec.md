@@ -478,6 +478,8 @@ tdsl render [OPTIONS] <FILE>
 
 数値オプションは範囲外の値をエラーにし、出力ファイルを作りません。`--scale` / `--lane-height` / `--png-scale` は有限かつ 0 より大きい値、`--left-gutter` / `--top-margin` は有限かつ 0 以上の値、`--dpi` は 1 以上の整数が必要です。
 
+時間軸には上限があります（issue #1135）。軸の長さ（年数 × `--scale`）が 1,000,000,000px を超える場合と、目盛り・グリッド線（month / day の補助目盛りを含む）が 1,000,000 個を超える場合はエラーになります。range を狭めるか、`--scale` を下げるか、粗い `--grid` を指定してください。
+
 出力形式に合わないオプションの指定もエラーにし、出力ファイルを作りません。`--pdf-size` / `--pdf-landscape` / `--pdf-margin` / `--pdf-title` / `--pdf-pagination` は `--format pdf` 以外、`--dpi` / `--png-scale` は `--format png` 以外でエラーになります（以前は無警告で無視され、終了コード 0 でした）。
 
 ### 実行例
