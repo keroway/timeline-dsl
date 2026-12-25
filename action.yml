@@ -25,6 +25,10 @@ inputs:
     description: 'Enable interactive HTML output (zoom, pan, search, legend, detail panel). Only applies when format is html.'
     required: false
     default: 'false'
+  show_table:
+    description: 'Append an item listing table (period, label, lane, tags) to the output. Applies to every format.'
+    required: false
+    default: 'false'
   theme:
     description: 'Rendering theme: default, dark, print, or pastel'
     required: false
@@ -103,6 +107,7 @@ runs:
         INPUT_OUTPUT: ${{ inputs.output }}
         INPUT_OFFLINE: ${{ inputs.offline }}
         INPUT_INTERACTIVE: ${{ inputs.interactive }}
+        INPUT_SHOW_TABLE: ${{ inputs.show_table }}
         INPUT_THEME: ${{ inputs.theme }}
         INPUT_SCALE: ${{ inputs.scale }}
       run: |
@@ -120,6 +125,7 @@ runs:
 
         [[ "$INPUT_OFFLINE"     == "true" ]] && ARGS+=(--offline)
         [[ "$INPUT_INTERACTIVE" == "true" ]] && ARGS+=(--interactive)
+        [[ "$INPUT_SHOW_TABLE"  == "true" ]] && ARGS+=(--show-table)
         [[ -n "$INPUT_THEME"              ]] && ARGS+=(--theme "$INPUT_THEME")
         [[ -n "$INPUT_SCALE"              ]] && ARGS+=(--scale "$INPUT_SCALE")
 

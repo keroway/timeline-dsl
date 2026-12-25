@@ -47,6 +47,7 @@ jobs:
 | `interactive` | — | `false` | インタラクティブ HTML 出力（`format: html` 時のみ有効） |
 | `theme` | — | （CLI デフォルト） | テーマ: `default` / `dark` / `print` / `pastel` |
 | `scale` | — | （CLI デフォルト） | 水平軸のピクセル/年レート |
+| `show_table` | — | `false` | タイムラインの下に内容一覧表を追加（全出力形式） |
 | `version` | — | `latest` | 使用する tdsl バージョン（例: `v3.0.1`） |
 
 ## アウトプット

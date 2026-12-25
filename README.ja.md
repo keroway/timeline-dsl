@@ -398,8 +398,9 @@ apply dynasty_span to wd {
 | `output` | `<basename>.<format>` | 出力ファイルパス |
 | `offline` | `false` | Wikidata フェッチをスキップ（CI推奨） |
 | `interactive` | `false` | インタラクティブ HTML 出力（`format: html` 時） |
-| `show_table` | `false` | SVG の直下に内容一覧表を追加（`format: html` 時） |
+| `show_table` | `false` | タイムラインの下に内容一覧表を追加（全出力形式） |
 | `theme` | — | テーマ: `default` / `dark` / `print` / `pastel` |
+| `scale` | — | 水平軸のピクセル/年レート |
 | `version` | `latest` | 使用する tdsl バージョン（例: `v1.5.0`） |
 
 アウトプット `output_path` には生成ファイルの絶対パスが入ります。
