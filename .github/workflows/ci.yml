@@ -274,6 +274,11 @@ jobs:
         with:
           persist-credentials: false
 
+      # install.ps1 は 5.1 以上を対象にするため、pwsh ではなく Windows PowerShell で実行する（#1145）。
+      - name: Test install.ps1 PATH commands
+        shell: powershell
+        run: ./scripts/test-install-ps1.ps1
+
       - name: Install Rust
         uses: dtolnay/rust-toolchain@2c7215f132e9ebf062739d9130488b56d53c060c # master (SHA ピン。toolchain は with: で指定)
         with:
