@@ -140,6 +140,8 @@ pub fn merge_irs(irs: Vec<TimelineIr>) -> (TimelineIr, MergeWarnings) {
             ));
             lane_renames.insert(lane.id.clone(), new_id.clone());
             lane_origins.insert(key, new_id.clone());
+            // A later file may declare the generated ID itself with this label.
+            lane_origins.insert((new_id.clone(), lane.label.clone()), new_id.clone());
             seen_lane_ids.insert(new_id.clone());
             lane.id = new_id;
             lanes.push(lane);
@@ -569,6 +571,23 @@ mod tests {
         assert_eq!(item_lanes(&merged), expected);
         assert_eq!(warnings.len(), 2);
         assert!(warnings[0].contains("renamed lane '日本' to 'lane_0_2'"));
+    }
+
+    #[test]
+    fn merge_lane_declaring_a_generated_id_with_same_label_is_unified() {
+        let file =
+            |id: &str, label: &str| make_ir(label, (0, 100), vec![lane(id, label, 1)], vec![]);
+        let (merged, warnings) = merge_irs(vec![
+            file("a", "中国"),
+            file("a", "日本"),
+            file("a_2", "日本"),
+        ]);
+
+        assert_eq!(merged.lanes.len(), 2);
+        assert_eq!(
+            warnings[1],
+            "lane 'a_2' already defined; skipping duplicate from merged file"
+        );
     }
 
     #[test]
