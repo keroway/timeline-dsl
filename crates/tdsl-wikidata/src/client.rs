@@ -570,6 +570,21 @@ mod tests {
     }
 
     #[test]
+    fn parse_sparql_response_skips_rows_without_entity_among_valid_rows() {
+        let payload = r#"
+        {
+          "results": {
+            "bindings": [
+              { "label": { "value": "Douglas Adams" } },
+              { "item": { "value": "http://www.wikidata.org/entity/Q42" } }
+            ]
+          }
+        }"#;
+
+        assert_eq!(extract_qids_from_sparql_json(payload).unwrap(), ["Q42"]);
+    }
+
+    #[test]
     fn parse_sparql_response_allows_empty_result() {
         let payload = r#"{ "results": { "bindings": [] } }"#;
 
