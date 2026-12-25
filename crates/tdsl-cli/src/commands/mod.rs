@@ -130,6 +130,43 @@ pub(crate) fn run_over_inputs(
     ))
 }
 
+/// `check` / `lint` の `--format json` で配列に積む要素。
+#[derive(Debug, serde::Serialize)]
+#[serde(untagged)]
+pub(crate) enum JsonEntry<T> {
+    Report(T),
+    /// レポートを作る前に失敗したファイル（読み込み・パース・lowering 等、#1156）。
+    Failure(JsonFailure),
+}
+
+#[derive(Debug, serde::Serialize)]
+pub(crate) struct JsonFailure {
+    pub file: String,
+    pub ok: bool,
+    pub error: String,
+    /// `check` のレポートと同じ配列キー（常に空）。`.[].diagnostics[]` を壊さない。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub diagnostics: Option<[(); 0]>,
+    /// `lint` のレポートと同じ配列キー（常に空）。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub issues: Option<[(); 0]>,
+}
+
+/// 複数入力は配列、単一入力はオブジェクトとして直列化する（#750）。
+///
+/// 単一入力でレポートが無い（失敗した）場合は何も出さない。
+pub(crate) fn render_json_entries<T: serde::Serialize>(
+    input_count: usize,
+    entries: &[JsonEntry<T>],
+) -> Result<Option<String>, String> {
+    let rendered = match (input_count, entries) {
+        (1, [only @ JsonEntry::Report(_)]) => serde_json::to_string_pretty(only),
+        (1, _) => return Ok(None),
+        _ => serde_json::to_string_pretty(entries),
+    };
+    rendered.map(Some).map_err(|e| e.to_string())
+}
+
 /// ファイルのソーステキストを読み込む。
 pub(crate) fn read_source(path: &std::path::Path) -> Result<String, String> {
     std::fs::read_to_string(path).map_err(|e| format!("Failed to read {}: {e}", path.display()))

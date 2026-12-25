@@ -1,4 +1,6 @@
+use super::{JsonEntry, JsonFailure};
 use crate::CheckOutputFormat;
+
 /// `check --format json` の 1 ファイル分のレポート。
 ///
 /// `lint --format json` の `LintReportOutput` と同じ形（`file` / `ok` /
@@ -38,7 +40,41 @@ pub(crate) fn cmd_check(
     offline: bool,
     format: CheckOutputFormat,
     deny_warnings: bool,
-    json_sink: Option<&mut Vec<CheckReportOutput>>,
+    mut json_sink: Option<&mut Vec<JsonEntry<CheckReportOutput>>>,
+) -> Result<(), String> {
+    let before = json_sink.as_ref().map_or(0, |sink| sink.len());
+    // stderr 向けのメッセージが空や装飾付きになる失敗は、JSON 用の理由をここに残す。
+    let mut reason = None;
+    let result = check_file(
+        input,
+        offline,
+        format,
+        deny_warnings,
+        json_sink.as_deref_mut(),
+        &mut reason,
+    );
+    // レポートを積む前に失敗したファイルも配列に残す（#1156）。
+    if let (Err(message), Some(sink)) = (&result, json_sink)
+        && sink.len() == before
+    {
+        sink.push(JsonEntry::Failure(JsonFailure {
+            file: input.display().to_string(),
+            ok: false,
+            error: reason.unwrap_or_else(|| message.clone()),
+            diagnostics: Some([]),
+            issues: None,
+        }));
+    }
+    result
+}
+
+fn check_file(
+    input: &std::path::Path,
+    offline: bool,
+    format: CheckOutputFormat,
+    deny_warnings: bool,
+    json_sink: Option<&mut Vec<JsonEntry<CheckReportOutput>>>,
+    reason: &mut Option<String>,
 ) -> Result<(), String> {
     // 現状 check はオンライン経路を持たないため、`--offline` の有無で
     // 挙動は変わらない。指定されていないときに黙って offline 扱いするのではなく、
@@ -48,6 +84,7 @@ pub(crate) fn cmd_check(
     let filename = input.display().to_string();
     let file = tdsl_parser::parse(&source).map_err(|e| {
         print_parse_error(&e, &source, &filename);
+        *reason = Some(e.to_string());
         // miette 出力済みのためメッセージは空にして重複を避ける
         String::new()
     })?;
@@ -55,8 +92,11 @@ pub(crate) fn cmd_check(
     // 診断に行番号を載せられる（#748）。以前は None を渡していたため
     // JSON の `line` が常に欠落していた。
     let (ir, lower_warnings) =
-        tdsl_core::lower::lower_static_with_diagnostics(&file, Some(&source))
-            .map_err(|errs| render_lowering_errors(&errs, &source, &filename))?;
+        tdsl_core::lower::lower_static_with_diagnostics(&file, Some(&source)).map_err(|errs| {
+            let messages: Vec<String> = errs.iter().map(ToString::to_string).collect();
+            *reason = Some(messages.join("; "));
+            render_lowering_errors(&errs, &source, &filename)
+        })?;
 
     // 診断コードを添えて出す（#748）。CI で特定の警告だけを許容/禁止できる
     // ようにするため、機械可読な識別子を出力に含める。
@@ -125,7 +165,7 @@ pub(crate) fn cmd_check(
             diagnostics,
         };
         match json_sink {
-            Some(sink) => sink.push(report),
+            Some(sink) => sink.push(JsonEntry::Report(report)),
             None => println!(
                 "{}",
                 serde_json::to_string_pretty(&report).map_err(|e| e.to_string())?

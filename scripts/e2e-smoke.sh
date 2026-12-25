@@ -96,6 +96,29 @@ cargo run -q -p tdsl-cli -- lint --format json "${TMP_DIR}/multi/one.tdsl" \
 echo "[e2e] lint --format json: パースエラー単体でも panic しない (#750)"
 assert_fails cargo run -q -p tdsl-cli -- lint --format json tests/fixtures/invalid_syntax.tdsl
 
+echo "[e2e] check/lint --format json: 失敗ファイルも入力順に配列へ残る (#1156)"
+# 引数: サブコマンド、期待する要素ごとの ok（パス名順）、入力ファイル...
+assert_json_failures() {
+  local sub="$1" want="$2"
+  shift 2
+  local status=0
+  cargo run -q -p tdsl-cli -- "$sub" --format json "$@" \
+    >"${TMP_DIR}/failures.json" 2>/dev/null || status=$?
+  test "$status" -eq 1 || { echo "expected exit 1, got ${status}"; exit 1; }
+  python3 - "${TMP_DIR}/failures.json" "$sub" "$want" <<'PY'
+import json, sys
+d = json.load(open(sys.argv[1], encoding="utf-8"))  # Windows の既定は cp1252
+key ="diagnostics" if sys.argv[2] == "check" else "issues"
+got = ",".join("ok" if x["ok"] else "ng" for x in d)
+assert got == sys.argv[3], (got, d)
+assert all(x["file"] and isinstance(x[key], list) for x in d), d
+assert all(x.get("error") or x[key] for x in d if not x["ok"]), d
+PY
+}
+assert_json_failures check ok,ng examples/fictional_empire.tdsl tests/fixtures/invalid_semantics.tdsl
+assert_json_failures lint ok,ng examples/fictional_empire.tdsl tests/fixtures/invalid_syntax.tdsl
+assert_json_failures check ng,ng tests/fixtures/invalid_semantics.tdsl tests/fixtures/invalid_syntax.tdsl
+
 echo "[e2e] fmt/lint: ディレクトリ入力を受け付ける (#750)"
 cargo run -q -p tdsl-cli -- fmt --check "${TMP_DIR}/multi"
 cargo run -q -p tdsl-cli -- lint "${TMP_DIR}/multi"

@@ -1,6 +1,7 @@
 use serde::Serialize;
 use tdsl_core::lint::{LintIssue, LintSeverity, apply_lint_fixes, lint_issues};
 
+use super::{JsonEntry, JsonFailure};
 use crate::LintOutputFormat;
 
 #[derive(Debug, Clone, Serialize)]
@@ -23,7 +24,30 @@ pub(crate) fn cmd_lint(
     input: &std::path::Path,
     fix: bool,
     format: LintOutputFormat,
-    json_sink: Option<&mut Vec<LintReportOutput>>,
+    mut json_sink: Option<&mut Vec<JsonEntry<LintReportOutput>>>,
+) -> Result<(), String> {
+    let before = json_sink.as_ref().map_or(0, |sink| sink.len());
+    let result = lint_file(input, fix, format, json_sink.as_deref_mut());
+    // レポートを積む前に失敗したファイルも配列に残す（#1156）。
+    if let (Err(message), Some(sink)) = (&result, json_sink)
+        && sink.len() == before
+    {
+        sink.push(JsonEntry::Failure(JsonFailure {
+            file: input.display().to_string(),
+            ok: false,
+            error: message.clone(),
+            diagnostics: None,
+            issues: Some([]),
+        }));
+    }
+    result
+}
+
+fn lint_file(
+    input: &std::path::Path,
+    fix: bool,
+    format: LintOutputFormat,
+    json_sink: Option<&mut Vec<JsonEntry<LintReportOutput>>>,
 ) -> Result<(), String> {
     let source = super::read_source(input)?;
     let mut file = tdsl_parser::parse(&source).map_err(|e| e.to_string())?;
@@ -83,7 +107,7 @@ pub(crate) fn cmd_lint(
                 issues,
             };
             match json_sink {
-                Some(sink) => sink.push(report),
+                Some(sink) => sink.push(JsonEntry::Report(report)),
                 None => println!(
                     "{}",
                     serde_json::to_string_pretty(&report).map_err(|e| e.to_string())?
