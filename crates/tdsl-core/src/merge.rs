@@ -1,5 +1,5 @@
-use std::collections::HashSet;
 use std::collections::btree_map::Entry;
+use std::collections::{HashMap, HashSet};
 
 use crate::ir::{ImportRecord, Item, Lane, Meta, SourceRecord, TimeParts, TimelineIr};
 use crate::validate::compare_ir_time;
@@ -13,7 +13,9 @@ pub type MergeWarnings = Vec<String>;
 /// - `meta`: first IR wins; `range` expands to cover all files.
 /// - `meta.color_map`: union by key, first occurrence wins; a different color for
 ///   the same key emits a warning.
-/// - `lanes`: first occurrence of each lane ID wins; duplicates emit a warning.
+/// - `lanes`: lanes with the same ID and label are unified (first wins); the same
+///   ID with a different label is suffixed with `_<n>` and that file's items
+///   follow the new ID. Both cases emit a warning.
 /// - `items`: all items concatenated; duplicate IDs are suffixed with `_<n>`.
 /// - `imports`/`sources`: union by `qid`/`id`, first occurrence wins.
 pub fn merge_irs(irs: Vec<TimelineIr>) -> (TimelineIr, MergeWarnings) {
@@ -32,6 +34,11 @@ pub fn merge_irs(irs: Vec<TimelineIr>) -> (TimelineIr, MergeWarnings) {
     let mut sources: Vec<SourceRecord> = first.sources;
 
     let mut seen_lane_ids: HashSet<String> = lanes.iter().map(|l| l.id.clone()).collect();
+    // (ID as declared in its file, label) -> ID in the merged result.
+    let mut lane_origins: HashMap<(String, String), String> = lanes
+        .iter()
+        .map(|l| ((l.id.clone(), l.label.clone()), l.id.clone()))
+        .collect();
     let mut seen_item_ids: HashSet<String> = items.iter().map(|i| item_id(i).to_owned()).collect();
     let mut seen_qids: HashSet<String> = imports.iter().map(|r| r.qid.clone()).collect();
     let mut seen_source_ids: HashSet<String> = sources.iter().map(|s| s.id.clone()).collect();
@@ -94,21 +101,58 @@ pub fn merge_irs(irs: Vec<TimelineIr>) -> (TimelineIr, MergeWarnings) {
             }
         }
 
-        // Merge lanes.
-        for lane in other.lanes {
-            if seen_lane_ids.contains(&lane.id) {
+        // Merge lanes. Lanes are the same only when both ID and label match;
+        // auto IDs (`lane_N`) restart per file, so an ID alone is not identity.
+        let file_lane_ids: HashSet<String> = other.lanes.iter().map(|l| l.id.clone()).collect();
+        let mut lane_renames: HashMap<String, String> = HashMap::new();
+        for mut lane in other.lanes {
+            if !seen_lane_ids.contains(&lane.id) {
+                seen_lane_ids.insert(lane.id.clone());
+                lane_origins.insert((lane.id.clone(), lane.label.clone()), lane.id.clone());
+                lanes.push(lane);
+                continue;
+            }
+
+            let key = (lane.id.clone(), lane.label.clone());
+            if let Some(existing) = lane_origins.get(&key) {
                 warnings.push(format!(
                     "lane '{}' already defined; skipping duplicate from merged file",
                     lane.id
                 ));
-            } else {
-                seen_lane_ids.insert(lane.id.clone());
-                lanes.push(lane);
+                if *existing != lane.id {
+                    lane_renames.insert(lane.id, existing.clone());
+                }
+                continue;
             }
+
+            // Also avoid IDs this file declares itself, so a later lane keeps its ID.
+            let mut n = 2u32;
+            let new_id = loop {
+                let candidate = format!("{}_{n}", lane.id);
+                if !seen_lane_ids.contains(&candidate) && !file_lane_ids.contains(&candidate) {
+                    break candidate;
+                }
+                n += 1;
+            };
+            warnings.push(format!(
+                "lane id '{}' already exists with a different label; renamed lane '{}' to '{new_id}' during merge",
+                lane.id, lane.label
+            ));
+            lane_renames.insert(lane.id.clone(), new_id.clone());
+            lane_origins.insert(key, new_id.clone());
+            // A later file may declare the generated ID itself with this label.
+            lane_origins.insert((new_id.clone(), lane.label.clone()), new_id.clone());
+            seen_lane_ids.insert(new_id.clone());
+            lane.id = new_id;
+            lanes.push(lane);
         }
 
         // Merge items (deduplicate IDs by appending a counter suffix).
-        for item in other.items {
+        for mut item in other.items {
+            let lane_ref = item_lane_mut(&mut item);
+            if let Some(new_lane) = lane_renames.get(lane_ref) {
+                lane_ref.clone_from(new_lane);
+            }
             let base_id = item_id(&item).to_owned();
             let unique_id = if seen_item_ids.contains(&base_id) {
                 let mut n = 2u32;
@@ -221,6 +265,12 @@ fn format_time_parts(t: TimeParts) -> String {
 fn item_id(item: &Item) -> &str {
     match item {
         Item::Span { id, .. } | Item::Event { id, .. } | Item::EventRange { id, .. } => id,
+    }
+}
+
+fn item_lane_mut(item: &mut Item) -> &mut String {
+    match item {
+        Item::Span { lane, .. } | Item::Event { lane, .. } | Item::EventRange { lane, .. } => lane,
     }
 }
 
@@ -477,11 +527,84 @@ mod tests {
     #[test]
     fn merge_duplicate_lane_emits_warning() {
         let ir1 = make_ir("A", (0, 100), vec![lane("a", "A", 1)], vec![]);
-        let ir2 = make_ir("B", (0, 100), vec![lane("a", "A2", 2)], vec![]);
+        let ir2 = make_ir("B", (0, 100), vec![lane("a", "A", 2)], vec![]);
         let (merged, warnings) = merge_irs(vec![ir1, ir2]);
         assert_eq!(merged.lanes.len(), 1); // duplicate skipped
         assert_eq!(warnings.len(), 1);
         assert!(warnings[0].contains("lane 'a'"));
+    }
+
+    fn item_lanes(ir: &TimelineIr) -> Vec<(String, String)> {
+        ir.items
+            .iter()
+            .cloned()
+            .map(|mut i| (item_id(&i).to_owned(), item_lane_mut(&mut i).clone()))
+            .collect()
+    }
+
+    /// #1149: same ID, different label must stay two lanes, and a later file
+    /// repeating the renamed label must join it rather than add a third.
+    #[test]
+    fn merge_lane_id_collision_with_different_label_renames_lane() {
+        let file = |label: &str, item: &str| {
+            make_ir(
+                label,
+                (0, 100),
+                vec![lane("lane_0", label, 1)],
+                vec![span(item, "lane_0", 10, 20)],
+            )
+        };
+        let (merged, warnings) = merge_irs(vec![
+            file("中国", "c"),
+            file("日本", "j1"),
+            file("日本", "j2"),
+        ]);
+
+        let lanes: Vec<(&str, &str)> = merged
+            .lanes
+            .iter()
+            .map(|l| (l.id.as_str(), l.label.as_str()))
+            .collect();
+        assert_eq!(lanes, [("lane_0", "中国"), ("lane_0_2", "日本")]);
+        let expected = [("c", "lane_0"), ("j1", "lane_0_2"), ("j2", "lane_0_2")]
+            .map(|(i, l)| (i.to_owned(), l.to_owned()));
+        assert_eq!(item_lanes(&merged), expected);
+        assert_eq!(warnings.len(), 2);
+        assert!(warnings[0].contains("renamed lane '日本' to 'lane_0_2'"));
+    }
+
+    #[test]
+    fn merge_lane_declaring_a_generated_id_with_same_label_is_unified() {
+        let file =
+            |id: &str, label: &str| make_ir(label, (0, 100), vec![lane(id, label, 1)], vec![]);
+        let (merged, warnings) = merge_irs(vec![
+            file("a", "中国"),
+            file("a", "日本"),
+            file("a_2", "日本"),
+        ]);
+
+        assert_eq!(merged.lanes.len(), 2);
+        assert_eq!(
+            warnings[1],
+            "lane 'a_2' already defined; skipping duplicate from merged file"
+        );
+    }
+
+    #[test]
+    fn merge_lane_rename_skips_ids_declared_by_the_same_file() {
+        let ir1 = make_ir("A", (0, 100), vec![lane("a", "A", 1)], vec![]);
+        let ir2 = make_ir(
+            "B",
+            (0, 100),
+            vec![lane("a", "B", 2), lane("a_2", "C", 3)],
+            vec![span("s1", "a", 10, 20), span("s2", "a_2", 30, 40)],
+        );
+        let (merged, _) = merge_irs(vec![ir1, ir2]);
+
+        let ids: Vec<&str> = merged.lanes.iter().map(|l| l.id.as_str()).collect();
+        assert_eq!(ids, ["a", "a_3", "a_2"]);
+        let expected = [("s1", "a_3"), ("s2", "a_2")].map(|(i, l)| (i.to_owned(), l.to_owned()));
+        assert_eq!(item_lanes(&merged), expected);
     }
 
     fn make_ir_with_colors(colors: &[(&str, &str)]) -> TimelineIr {
