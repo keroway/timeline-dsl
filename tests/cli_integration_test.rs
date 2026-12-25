@@ -668,6 +668,72 @@ fn build_multiple_files_merge_offline() {
     );
 }
 
+/// `tdsl merge f1 f2 --offline` goes through clap's `merge` dispatch, keeps the
+/// static items of both files, and does not resolve `import` / `map` blocks.
+#[test]
+fn merge_subcommand_offline_outputs_static_items_only() {
+    let first = unique_temp("merge_first.tdsl");
+    let second = unique_temp("merge_second.tdsl");
+    std::fs::write(
+        &first,
+        r#"timeline "first" { unit year; range -300..300; }
+lane "A" as a { kind dynasty; order 1; }
+span a 1..2 "static-a" { tags ["static"]; };
+import wikidata as wd { entity Q7209 as han; }
+map wd.han to span {
+  lane a;
+  start claim(P571).year;
+  end claim(P576).year;
+  label label@en;
+}
+"#,
+    )
+    .expect("write first fixture");
+    std::fs::write(
+        &second,
+        r#"timeline "second" { unit year; range -300..300; }
+lane "B" as b { kind dynasty; order 2; }
+span b 3..4 "static-b" { tags ["static"]; };
+"#,
+    )
+    .expect("write second fixture");
+
+    let out = tdsl_bin()
+        .arg("merge")
+        .arg(&first)
+        .arg(&second)
+        .arg("--offline")
+        .output()
+        .expect("failed to run tdsl");
+    let _ = std::fs::remove_file(&first);
+    let _ = std::fs::remove_file(&second);
+
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        out.status.success(),
+        "merge --offline exited non-zero: {stderr}"
+    );
+    // Only offline lowering emits this, so it fails a miswired flag even when a
+    // cached entity without claims would leave the item list unchanged.
+    assert!(
+        stderr.contains("were not resolved (offline lowering)"),
+        "expected the offline lowering warning: {stderr}"
+    );
+    let ir: serde_json::Value = serde_json::from_slice(&out.stdout).expect("valid JSON on stdout");
+    let field = |array: &str, key: &str| -> Vec<String> {
+        ir[array]
+            .as_array()
+            .expect("IR array")
+            .iter()
+            .map(|v| v[key].as_str().expect("string field").to_string())
+            .collect()
+    };
+    assert_eq!(ir["meta"]["title"], "first");
+    assert_eq!(field("lanes", "id"), ["a", "b"]);
+    assert_eq!(field("items", "label"), ["static-a", "static-b"]);
+    assert_eq!(field("items", "lane"), ["a", "b"]);
+}
+
 /// `tdsl build <file> --offline --output <path>` writes valid JSON to a file.
 #[test]
 fn build_output_flag_writes_file() {
