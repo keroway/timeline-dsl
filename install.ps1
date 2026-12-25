@@ -65,8 +65,12 @@ function Main {
         Write-Host "NOTE: $INSTALL_DIR is not in your PATH."
         Write-Host "Run the following command to add it permanently:"
         Write-Host ""
-        Write-Host "  `$env:PATH += `";$INSTALL_DIR`""
-        Write-Host "  [System.Environment]::SetEnvironmentVariable('PATH', `$env:PATH, 'User')"
+        # $env:PATH is Machine + User + session entries, so never persist it.
+        $quotedDir = [System.Management.Automation.Language.CodeGeneration]::EscapeSingleQuotedStringContent($INSTALL_DIR)
+        Write-Host "  `$userPath = [System.Environment]::GetEnvironmentVariable('PATH', 'User')"
+        Write-Host "  `$newPath = (@(`$userPath -split ';' | Where-Object { `$_ }) + '$quotedDir') -join ';'"
+        Write-Host "  [System.Environment]::SetEnvironmentVariable('PATH', `$newPath, 'User')"
+        Write-Host "  `$env:PATH += ';$quotedDir'  # current session only"
         Write-Host ""
     }
 }
