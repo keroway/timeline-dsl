@@ -5,10 +5,8 @@
 //! - `as` 省略 lane（ラベル由来スラッグ / `lane_N` 自動採番）は prepareRename で None を返して拒否する。
 //!
 //! ## 新名称の妥当性規則
-//! 新名称は DSL の `ident` 文法（先頭は ASCII 英字か `_`、以降は ASCII 英数字・`_`）を満たすこと。
+//! 新名称は DSL の `ident` 文法（先頭は ASCII 英字か `_`、以降は ASCII 英数字・`_`・`-`）を満たすこと。
 //! `123` や `1abc` のような数字始まりは、適用すると有効な文書が構文エラーになるため拒否する（#951）。
-//! `ident` は `-` も許すが、LSP の参照探索は `[A-Za-z0-9_]` を語として扱うため、
-//! 部分一致を避けるよう `-` を含む名前は拒否する。
 //!
 //! ## 衝突チェック
 //! 新名称が既存の他の lane ID と一致する場合はエラーを返す。
@@ -28,14 +26,13 @@ use crate::hover::word_at_position;
 // 内部ヘルパー
 // ---------------------------------------------------------------------------
 
-/// 新名称が lane ID として有効か検証する（DSL の `ident` 文法、`-` を除く）。
+/// 新名称が lane ID として有効か検証する（DSL の `ident` 文法）。
 ///
 /// 文法の `ident`（`tdsl_parser::parse_ident_literal`）を単一の基準にして、手書きの検査と
 /// 文法がずれないようにする（#951）。`parse_ident_literal` は前後の空白を除去するため、
-/// 入力との一致も確認する。`-` は文法上は有効だが、`find_references` の走査が語の構成文字を
-/// `[A-Za-z0-9_]` としているため、リネーム後に参照を取りこぼさないよう拒否する。
+/// 入力との一致も確認する。
 fn is_valid_slug(name: &str) -> bool {
-    !name.contains('-') && tdsl_parser::parse_ident_literal(name).is_ok_and(|id| id == name)
+    tdsl_parser::parse_ident_literal(name).is_ok_and(|id| id == name)
 }
 
 /// ソースをパースして IR を取得し、カーソル下のトークンが
@@ -144,7 +141,7 @@ pub fn compute_rename(
     // slug 規則の検証
     if !is_valid_slug(new_name) {
         return Err(format!(
-            "新名称 '{new_name}' は lane ID として無効です（先頭は ASCII 英字かアンダースコア、以降は ASCII 英数字とアンダースコアのみ許可、空不可）"
+            "新名称 '{new_name}' は lane ID として無効です（先頭は ASCII 英字かアンダースコア、以降は ASCII 英数字・アンダースコア・ハイフンのみ許可、空不可）"
         ));
     }
 
@@ -366,15 +363,15 @@ mod tests {
         assert!(result.is_err(), "空文字列は Err を返す");
     }
 
-    /// 無効な slug（ハイフン含む）はエラーを返す
+    /// ハイフン始まりは `ident` 文法を満たさないのでエラーを返す
     #[test]
-    fn rename_invalid_slug_with_hyphen_returns_err() {
+    fn rename_invalid_slug_with_leading_hyphen_returns_err() {
         let pos = Position {
             line: 3,
             character: 5,
         };
-        let result = compute_rename(MINI_SRC, pos, "han-new", &test_uri());
-        assert!(result.is_err(), "ハイフン含む slug は Err を返す");
+        let result = compute_rename(MINI_SRC, pos, "-han", &test_uri());
+        assert!(result.is_err(), "ハイフン始まりの slug は Err を返す");
     }
 
     /// 既存の別 lane ID への衝突はエラーを返す
@@ -586,7 +583,7 @@ mod tests {
     #[test]
     fn is_valid_slug_rejects_invalid_names() {
         assert!(!is_valid_slug(""));
-        assert!(!is_valid_slug("han-new"));
+        assert!(!is_valid_slug("-han"));
         assert!(!is_valid_slug("han new"));
         assert!(!is_valid_slug("漢"));
         assert!(!is_valid_slug("han.new"));
@@ -602,7 +599,7 @@ mod tests {
         for name in ["123", "1abc", "9", "0_x"] {
             assert!(!is_valid_slug(name), "{name} must be rejected");
         }
-        for name in ["a2", "_1", "_", "A_1", "abc123", "lane_1"] {
+        for name in ["a2", "_1", "_", "A_1", "abc123", "lane_1", "tang-dynasty"] {
             assert!(is_valid_slug(name), "{name} must be accepted");
         }
     }
@@ -633,6 +630,82 @@ mod tests {
         let ir = tdsl_core::lower::lower_static(&file).expect("renamed source must lower");
         assert_eq!(ir.lanes[0].id, "a2");
         assert_eq!(ir.items.len(), 1);
+    }
+
+    // ── ハイフンを含む lane ID（#1144）────────────────────────────────────
+
+    /// `tang` と `tang-dynasty` が共存する文書。
+    const HYPHEN_SRC: &str = concat!(
+        "timeline \"T\" { unit year; range 0..2000; }\n",
+        "lane \"T\" as tang { kind custom; }\n",
+        "lane \"Tang\" as tang-dynasty { kind custom; }\n",
+        "span tang-dynasty 618..907 \"S\" {};\n",
+        "event tang 700 \"E\" {};\n",
+        "event_range tang-dynasty 700..710 \"R\" {};\n",
+        "import wikidata as wd { entity Q1 as e1; policy merge_by_source; }\n",
+        "map wd.e1 to span { lane tang-dynasty; start claim(P580).year; end claim(P582).year; label label@ja; }\n",
+    );
+
+    /// 参照のどの位置（ハイフンの前・上・後）からでも全参照が対象になる。
+    #[test]
+    fn hyphenated_lane_id_references_and_definition_from_any_position() {
+        let uri = test_uri();
+        // `span tang-dynasty`: `tang` は 5..9、`-` は 9、`dynasty` は 10..17。
+        for character in [5, 9, 10] {
+            let pos = Position { line: 3, character };
+            let locs = compute_references(HYPHEN_SRC, pos, false, &uri).expect("references");
+            let lines: Vec<u32> = locs.iter().map(|l| l.range.start.line).collect();
+            assert_eq!(lines, vec![3, 5, 7], "{locs:?}");
+
+            let Some(tower_lsp::lsp_types::GotoDefinitionResponse::Scalar(loc)) =
+                crate::goto_definition::compute_goto_definition(HYPHEN_SRC, pos, &uri)
+            else {
+                panic!("definition at {character}");
+            };
+            assert_eq!(loc.range.start.line, 2);
+
+            let range = compute_prepare_rename(HYPHEN_SRC, pos).expect("prepareRename");
+            assert_eq!((range.start.character, range.end.character), (5, 17));
+        }
+    }
+
+    /// `tang` の参照は `tang-dynasty` を含まず、rename も取り違えない。
+    #[test]
+    fn rename_does_not_confuse_prefix_lane_with_hyphenated_lane() {
+        let uri = test_uri();
+        let pos = Position {
+            line: 4,
+            character: 6,
+        };
+        let locs = compute_references(HYPHEN_SRC, pos, false, &uri).expect("references");
+        let lines: Vec<u32> = locs.iter().map(|l| l.range.start.line).collect();
+        assert_eq!(lines, vec![4], "{locs:?}");
+
+        let edit = compute_rename(HYPHEN_SRC, pos, "sui", &uri).expect("rename");
+        let edits = edit.changes.unwrap().remove(&uri).unwrap();
+        assert_eq!(
+            apply_text_edits(HYPHEN_SRC, &edits),
+            HYPHEN_SRC
+                .replace("as tang {", "as sui {")
+                .replace("event tang 700", "event sui 700")
+        );
+    }
+
+    /// ハイフンを含む lane ID を、ハイフンを含む新名称へリネームできる。
+    #[test]
+    fn rename_hyphenated_lane_to_hyphenated_name() {
+        let uri = test_uri();
+        let pos = Position {
+            line: 3,
+            character: 10,
+        };
+        let edit = compute_rename(HYPHEN_SRC, pos, "li-tang", &uri).expect("rename");
+        let edits = edit.changes.unwrap().remove(&uri).unwrap();
+        let renamed = apply_text_edits(HYPHEN_SRC, &edits);
+        assert_eq!(renamed, HYPHEN_SRC.replace("tang-dynasty", "li-tang"));
+
+        let file = tdsl_parser::parse(&renamed).expect("renamed source must parse");
+        assert_eq!(file.statements.len(), 8);
     }
 
     // ── コメントを含む DSL のリネーム（#946）──────────────────────────────
