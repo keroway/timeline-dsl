@@ -107,8 +107,8 @@ assert_json_failures() {
   test "$status" -eq 1 || { echo "expected exit 1, got ${status}"; exit 1; }
   python3 - "${TMP_DIR}/failures.json" "$sub" "$want" <<'PY'
 import json, sys
-d = json.load(open(sys.argv[1]))
-key = "diagnostics" if sys.argv[2] == "check" else "issues"
+d = json.load(open(sys.argv[1], encoding="utf-8"))  # Windows の既定は cp1252
+key ="diagnostics" if sys.argv[2] == "check" else "issues"
 got = ",".join("ok" if x["ok"] else "ng" for x in d)
 assert got == sys.argv[3], (got, d)
 assert all(x["file"] and isinstance(x[key], list) for x in d), d
