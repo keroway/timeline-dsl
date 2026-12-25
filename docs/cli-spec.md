@@ -801,6 +801,13 @@ tdsl export-csv [OPTIONS] <FILE>
 `id` を省略として扱い、ID を自動生成するためです。該当するアイテムがあると `export-csv` はレーン・種別・
 ラベルを示すエラーで終了し、CSV を出力しません（#1108）。
 
+同様に、次のアイテムがあると `export-csv` は対象アイテムと列名（`note` / `label`）を示すエラーで終了し、
+CSV を出力しません（#1155）。
+
+- 空文字の `note`（`note "";`）: `import-csv` は空欄の `note` を省略として扱います。`note` を指定しない
+  アイテムはそのまま出力されます。
+- 空文字または空白のみの `label`: `import-csv` は `label must not be empty` で拒否します。
+
 ### オプション
 
 | オプション | 説明 | デフォルト |

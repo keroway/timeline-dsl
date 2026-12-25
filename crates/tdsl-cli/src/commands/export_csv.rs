@@ -100,6 +100,23 @@ fn render_csv(ir: &TimelineIr) -> Result<String, String> {
                  `import-csv` treats an empty id cell as omitted; give the item a non-empty id or remove the `id` option"
             ));
         }
+        // #1155: `import-csv` は空白のみの label を拒否する。
+        if label.trim().is_empty() {
+            return Err(format!(
+                "cannot export an item with a blank label to CSV (lane `{lane}`, type `{item_type}`, id {id:?}, column `label`): \
+                 `import-csv` rejects a blank label cell; give the item a non-blank label"
+            ));
+        }
+        // #1155: 空欄は note 省略を意味するため、明示した空 note は表現できない。
+        // 行変換後は未指定と区別できないので IR 側を見る。
+        let (Item::Span { note, .. } | Item::Event { note, .. } | Item::EventRange { note, .. }) =
+            item;
+        if note.as_deref() == Some("") {
+            return Err(format!(
+                "cannot export an item with an empty note to CSV (lane `{lane}`, type `{item_type}`, label {label:?}, column `note`): \
+                 `import-csv` treats an empty note cell as omitted; give the item a non-empty note or remove the `note` option"
+            ));
+        }
         wtr.write_record(&row)
             .map_err(|e| format!("CSV write error: {e}"))?;
     }
@@ -823,6 +840,43 @@ mod tests {
             })
             .collect();
         assert_eq!(ids, ["first", "event:a:10"]);
+    }
+
+    // ─── #1155: CSV で表現できない空 note・空白 label は export で拒否する ───
+
+    fn lower_one_event(label: &str, options: &str) -> TimelineIr {
+        let src = format!(
+            "timeline \"T\" {{ title \"T\"; unit year; range 0..100; }}\n\
+             lane \"Lane A\" as a {{ kind custom; order 10; }}\n\
+             event a 10 \"{label}\" {{ id \"x\"; {options} }};\n"
+        );
+        let file = tdsl_parser::parse(&src).expect("parse");
+        tdsl_core::lower::lower_static(&file).expect("lower")
+    }
+
+    #[test]
+    fn render_csv_rejects_empty_note() {
+        let err = render_csv(&lower_one_event("A", "note \"\";"))
+            .expect_err("empty note must be rejected");
+        assert!(err.contains("column `note`"), "{err}");
+        assert!(err.contains("lane `a`"), "{err}");
+        assert!(err.contains("\"A\""), "{err}");
+    }
+
+    #[test]
+    fn render_csv_rejects_blank_label() {
+        for label in ["", "   ", "\u{3000}"] {
+            let err =
+                render_csv(&lower_one_event(label, "")).expect_err("blank label must be rejected");
+            assert!(err.contains("column `label`"), "{err}");
+            assert!(err.contains("\"x\""), "{err}");
+        }
+    }
+
+    #[test]
+    fn render_csv_accepts_omitted_note() {
+        let csv = render_csv(&lower_one_event("A", "")).expect("omitted note is valid");
+        assert!(csv.contains("a,event,,,10,A,,x,,,,,"), "{csv}");
     }
 
     // ─── #885: 区切り文字・前後空白を含むタグの export-csv → import-csv 往復 ───
