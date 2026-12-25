@@ -469,9 +469,24 @@ span a 80..10 "Inverted" {};
     }
 
     #[test]
-    fn check_source_lowering_error_without_span_reports_zero() {
-        // 未宣言 lane は LoweringError（span なし）→ line/col は 0 のまま。
+    fn check_source_lowering_error_has_span_line() {
+        // 5 行目の未宣言 lane 参照（#1143）。
         let src = "timeline \"T\" {\n    unit year;\n    range 0..100;\n}\nspan nonexistent 10..50 \"Bad\" {};\n";
+        let json = check_source(src);
+        let diags: Vec<serde_json::Value> =
+            serde_json::from_str(&json).expect("must return JSON array");
+        let err = diags
+            .iter()
+            .find(|d| d["severity"] == "error")
+            .expect("expected an error diagnostic");
+        assert_eq!(err["line"].as_u64(), Some(5));
+        assert_eq!(err["col"].as_u64(), Some(1));
+    }
+
+    #[test]
+    fn check_source_lowering_error_without_span_reports_zero() {
+        // timeline ブロック欠落は特定の文に紐付かない → line/col は 0 のまま。
+        let src = "lane \"A\" as a {}\n";
         let json = check_source(src);
         let diags: Vec<serde_json::Value> =
             serde_json::from_str(&json).expect("must return JSON array");
@@ -1151,10 +1166,11 @@ struct Diagnostic {
 /// `severity` is `"error"`, `"warning"`, or `"info"`.
 ///
 /// `line`/`col` are **1-based** when a source position is available (parse errors via
-/// `ParseError::source_location`, validation warnings via the item's `source_span`),
-/// matching the IR `SourceSpan` numbering used by `render_svg_from_source`'s `data-line`
-/// attributes. Diagnostics that carry no position (lowering errors such as unknown-lane
-/// references) report `line: 0, col: 0`; the WebUI treats a `0` line as non-clickable.
+/// `ParseError::source_location`, lowering errors via their statement span, validation
+/// warnings via the item's `source_span`), matching the IR `SourceSpan` numbering used by
+/// `render_svg_from_source`'s `data-line` attributes. Diagnostics that carry no position
+/// (e.g. a missing `timeline` block) report `line: 0, col: 0`; the WebUI treats a `0` line
+/// as non-clickable.
 ///
 /// **Note on `import`/`map` blocks**: Wikidata fetch is not available in the browser.
 /// Each `import` or `map` block receives an `"info"` diagnostic pointing to its start
@@ -1215,13 +1231,16 @@ pub fn check_source(source: &str) -> String {
             }
         }
         Err(errors) => {
-            // LoweringError は現状ソース span を保持しないため位置は 0/0。
+            // 位置が不明なもの（NoTimeline 等）だけ 0/0。col は SourceSpan と同じバイト単位。
             for e in errors {
+                let (line, col) = e.span.as_ref().map_or((0, 0), |span| {
+                    tdsl_parser::byte_offset_to_line_col(source, span.start)
+                });
                 diagnostics.push(Diagnostic {
                     severity: Severity::Error,
                     message: e.to_string(),
-                    line: 0,
-                    col: 0,
+                    line,
+                    col,
                 });
             }
         }

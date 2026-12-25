@@ -20,13 +20,29 @@ fn to_lsp_position(line_1based: u32, col_1based: u32) -> Position {
     Position { line, character }
 }
 
+/// 1-based の行番号と **バイト** 列番号を、UTF-16 列の LSP `Position` に変換する。
+///
+/// `byte_offset_to_line_col` と IR の `SourceSpan` は列をバイト単位で持つが、
+/// LSP の `Position.character` は UTF-16 コードユニット数（#1143）。
+fn byte_col_to_position(source: &str, line_1based: u32, col_1based: u32) -> Position {
+    let pos = to_lsp_position(line_1based, col_1based);
+    let line_str = source
+        .split('\n')
+        .nth(pos.line as usize)
+        .unwrap_or_default();
+    Position {
+        line: pos.line,
+        character: byte_offset_to_utf16(line_str, pos.character as usize) as u32,
+    }
+}
+
 /// AST のバイトオフセット `Span` を LSP Range（0-based）に変換する。
 fn span_to_range(span: &Span, source: &str) -> Range {
     let (start_line, start_col) = tdsl_parser::byte_offset_to_line_col(source, span.start);
     let (end_line, end_col) = tdsl_parser::byte_offset_to_line_col(source, span.end);
     Range {
-        start: to_lsp_position(start_line, start_col),
-        end: to_lsp_position(end_line, end_col),
+        start: byte_col_to_position(source, start_line, start_col),
+        end: byte_col_to_position(source, end_line, end_col),
     }
 }
 
@@ -131,11 +147,16 @@ pub fn compute_diagnostics(source: &str) -> Vec<Diagnostic> {
             let mut diags: Vec<Diagnostic> =
                 match tdsl_core::lower::lower_static_with_source(&file, Some(source)) {
                     Err(lowering_errs) => {
-                        // lowering エラー → error 診断群（位置は document 先頭で妥当）
+                        // lowering エラー → error 診断群。位置が不明なもの
+                        // （NoTimeline 等）だけ document 先頭にする。
                         lowering_errs
                             .into_iter()
                             .map(|e| Diagnostic {
-                                range: document_start_range(),
+                                range: e
+                                    .span
+                                    .as_ref()
+                                    .map(|s| span_to_range(s, source))
+                                    .unwrap_or_else(document_start_range),
                                 severity: Some(DiagnosticSeverity::ERROR),
                                 message: e.to_string(),
                                 source: Some("tdsl".to_string()),
@@ -152,8 +173,8 @@ pub fn compute_diagnostics(source: &str) -> Vec<Diagnostic> {
                                     .span
                                     .as_ref()
                                     .map(|s| Range {
-                                        start: to_lsp_position(s.line, s.col_start),
-                                        end: to_lsp_position(s.end_line(), s.col_end),
+                                        start: byte_col_to_position(source, s.line, s.col_start),
+                                        end: byte_col_to_position(source, s.end_line(), s.col_end),
                                     })
                                     .unwrap_or_else(document_start_range);
                                 Diagnostic {
@@ -509,6 +530,60 @@ span l1 500..100 "reversed" { id "s1"; };
             d.range.start.line >= 1,
             "エラーは2行目(0-based:1)以降にあるべき。実際: {}",
             d.range.start.line
+        );
+    }
+
+    /// lowering エラーは該当文の位置を指す(#1143)。
+    #[test]
+    fn lowering_error_range_points_at_offending_statement() {
+        let src = concat!(
+            "timeline \"test\" { unit year; range 0..2000; }\n",
+            "lane \"A\" as dup { kind custom; }\n",
+            "lane \"B\" as dup { kind custom; }\n",
+        );
+        let diags = compute_diagnostics(src);
+        let error = diags
+            .iter()
+            .find(|d| d.severity == Some(DiagnosticSeverity::ERROR))
+            .expect("duplicate lane error");
+        assert_eq!(error.range.start, Position::new(2, 0), "{:?}", error.range);
+    }
+
+    /// 日本語を含む行の警告は、列が UTF-16 コードユニット数になる(#1143)。
+    #[test]
+    fn warning_range_columns_are_utf16() {
+        let line = "span l 500..100 \"日本語𠮷\" {};";
+        let src = format!(
+            "timeline \"test\" {{ unit year; range 0..2000; }}\nlane \"L\" as l {{ kind custom; }}\n{line}"
+        );
+        let diags = compute_diagnostics(&src);
+        let warning = diags
+            .iter()
+            .find(|d| d.severity == Some(DiagnosticSeverity::WARNING) && d.message.contains("500"))
+            .expect("start>end warning");
+        assert_eq!(warning.range.end.line, 2);
+        assert_eq!(
+            warning.range.end.character,
+            line.encode_utf16().count() as u32,
+            "{:?}",
+            warning.range
+        );
+    }
+
+    /// 静的参照エラーと offline 通知の列も UTF-16 になる(#1143)。
+    #[test]
+    fn block_range_columns_are_utf16() {
+        let prefix = "/* 日本語 */ ";
+        let src = format!("{prefix}import wikidata as wd {{ entity Q1 as a; }}");
+        let notice = compute_diagnostics(&src)
+            .into_iter()
+            .find(|d| d.severity == Some(DiagnosticSeverity::INFORMATION))
+            .expect("offline notice");
+        assert_eq!(
+            notice.range.start.character,
+            prefix.encode_utf16().count() as u32,
+            "{:?}",
+            notice.range
         );
     }
 
