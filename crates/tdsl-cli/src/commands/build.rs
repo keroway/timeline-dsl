@@ -322,6 +322,47 @@ event a 10 "E1" { id "e1"; };
         let _ = std::fs::remove_file(&out_path);
     }
 
+    /// #1149: auto lane IDs restart per file, so both files declare `lane_0`.
+    #[test]
+    fn cmd_build_keeps_lanes_whose_auto_ids_collide() {
+        let source = |name: &str, lane: &str, year: u32| {
+            format!(
+                "timeline \"{name}\" {{ title \"{name}\"; unit year; range 0..100; }}\n\
+                 lane \"{lane}\" {{ order 1; }}\n\
+                 event lane_0 {year} \"{lane}の出来事\" {{}};\n"
+            )
+        };
+        let input_a = write_temp_tdsl("collide_a.tdsl", &source("a", "中国", 10));
+        let input_b = write_temp_tdsl("collide_b.tdsl", &source("b", "日本", 20));
+        let out_path = std::env::temp_dir().join(format!(
+            "tdsl_build_test_collide_{}_{}.json",
+            std::process::id(),
+            line!()
+        ));
+
+        cmd_build(
+            &[input_a.clone(), input_b.clone()],
+            Some(&out_path),
+            false,
+            true,
+            default_cache_opts(),
+            std::time::Duration::from_secs(30),
+        )
+        .expect("offline merge build should succeed");
+
+        let written = std::fs::read_to_string(&out_path).unwrap();
+        let value: serde_json::Value = serde_json::from_str(&written).unwrap();
+        assert_eq!(value["lanes"][0]["label"], "中国");
+        assert_eq!(value["lanes"][1]["label"], "日本");
+        assert_eq!(value["items"][0]["lane"], value["lanes"][0]["id"]);
+        assert_eq!(value["items"][1]["lane"], value["lanes"][1]["id"]);
+        assert_ne!(value["lanes"][0]["id"], value["lanes"][1]["id"]);
+
+        let _ = std::fs::remove_file(&input_a);
+        let _ = std::fs::remove_file(&input_b);
+        let _ = std::fs::remove_file(&out_path);
+    }
+
     #[test]
     fn cmd_build_returns_actionable_parse_error() {
         let input = write_temp_tdsl(
