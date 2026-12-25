@@ -27,6 +27,14 @@ fn is_qid(word: &str) -> bool {
     !rest.is_empty() && rest.chars().all(|c| c.is_ascii_digit())
 }
 
+/// 語の構成文字かどうか。文法（`grammar.pest`）の `ident` に合わせて `-` を含める（#1144）。
+///
+/// LSP の語の切り出しと単語境界の判定は、すべてこの関数を使う。時刻リテラル内の `-` も
+/// 一致するため、時刻 hover は語の解決より先に処理すること。
+pub(crate) fn is_ident_char(c: char) -> bool {
+    c.is_ascii_alphanumeric() || c == '_' || c == '-'
+}
+
 /// LSP `Position`（0-based 行, UTF-16 character）の位置にあるトークン（identifier / QID）を
 /// 抽出し、(トークン文字列, そのトークンの LSP Range) を返す。トークンが無ければ None。
 ///
@@ -39,12 +47,9 @@ pub(crate) fn word_at_position(source: &str, position: Position) -> Option<(Stri
     let target_utf16 = position.character as usize;
     let cursor_byte = utf16_offset_to_byte(line_str, target_utf16)?;
 
-    // トークン文字: [A-Za-z0-9_]
-    let is_token_char = |c: char| c.is_ascii_alphanumeric() || c == '_';
-
     // カーソル位置がトークン文字上でなければ None
     let cursor_char = line_str[cursor_byte..].chars().next()?;
-    if !is_token_char(cursor_char) {
+    if !is_ident_char(cursor_char) {
         return None;
     }
 
@@ -53,7 +58,7 @@ pub(crate) fn word_at_position(source: &str, position: Position) -> Option<(Stri
     let token_start_byte = left_bytes
         .char_indices()
         .rev()
-        .take_while(|(_, c)| is_token_char(*c))
+        .take_while(|(_, c)| is_ident_char(*c))
         .last()
         .map(|(i, _)| i)
         .unwrap_or(cursor_byte);
@@ -61,7 +66,7 @@ pub(crate) fn word_at_position(source: &str, position: Position) -> Option<(Stri
     // トークン右境界（バイト）: cursor_byte から右に拡張
     let token_end_byte = line_str[cursor_byte..]
         .char_indices()
-        .take_while(|(_, c)| is_token_char(*c))
+        .take_while(|(_, c)| is_ident_char(*c))
         .last()
         .map(|(i, c)| cursor_byte + i + c.len_utf8())
         .unwrap_or(cursor_byte + cursor_char.len_utf8());
@@ -344,7 +349,7 @@ where
 {
     // 時刻リテラル(秒・offset付きを含む)の hover を最初に試す。
     // 時刻リテラルは `:` / `+` / `-` / `T` を含むため word_at_position の
-    // [A-Za-z0-9_] トークン判定では分断されてしまう。パース済み AST の
+    // 語の判定（is_ident_char）では分断されてしまう。パース済み AST の
     // Span/Event/EventRange/Timeline range の TimeValue を直接探すことで、word
     // 分割に依存せずにリテラル全体を対象にできる(#615, ADR 0003 D1/D4)。
     if let Ok(file) = tdsl_parser::parse(source)
@@ -485,6 +490,50 @@ mod tests {
         };
         let result = word_at_position(src, pos);
         assert!(result.is_none());
+    }
+
+    /// ハイフンを含む lane ID は全体が 1 語になり、その lane の hover が返る（#1144）。
+    #[test]
+    fn compute_hover_with_hyphenated_lane() {
+        let src = concat!(
+            "timeline \"T\" { unit year; range 0..2000; }\n",
+            "lane \"Short\" as tang { kind custom; }\n",
+            "lane \"Long\" as tang-dynasty { kind custom; }\n",
+            "span tang-dynasty 618..907 \"S\" {};\n",
+        );
+        for character in [5, 9, 10] {
+            let hover = compute_hover_with(src, Position { line: 3, character }, |_| None)
+                .expect("lane hover");
+            let HoverContents::Markup(mc) = hover.contents else {
+                panic!("MarkupContent でない");
+            };
+            assert!(mc.value.contains("`tang-dynasty`"), "{}", mc.value);
+            assert!(mc.value.contains("Long"), "{}", mc.value);
+        }
+    }
+
+    /// 時刻リテラル内の `-` 上では、語の hover より先に時刻 hover が返る（#1144）。
+    #[test]
+    fn time_value_hover_wins_on_hyphen_inside_date_literal() {
+        let src = concat!(
+            "timeline \"T\" { unit year; range 0..3000; }\n",
+            "lane \"A\" as a { kind custom; }\n",
+            "event a 2024-01-02 \"E\" {};\n",
+        );
+        // "event a 2024" の直後の `-`。
+        let hover = compute_hover_with(
+            src,
+            Position {
+                line: 2,
+                character: 12,
+            },
+            |_| None,
+        )
+        .expect("time hover");
+        let HoverContents::Markup(mc) = hover.contents else {
+            panic!("MarkupContent でない");
+        };
+        assert!(mc.value.contains("**2024-01-02**"), "{}", mc.value);
     }
 
     // --- is_qid ---

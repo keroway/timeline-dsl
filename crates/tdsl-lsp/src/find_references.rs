@@ -7,7 +7,7 @@
 
 use tower_lsp::lsp_types::{Location, Position, Range, Url};
 
-use crate::hover::{byte_offset_to_utf16, word_at_position};
+use crate::hover::{byte_offset_to_utf16, is_ident_char, word_at_position};
 
 // ---------------------------------------------------------------------------
 // 内部ヘルパー
@@ -81,10 +81,9 @@ fn skip_trivia(s: &str, mut pos: usize) -> usize {
 /// 第2トークン（lane_ref）のバイト範囲 `(abs_start, abs_end)` を返す。
 ///
 /// DSL 文の構造: `<keyword> <lane_ref> ...`
-/// トークン文字: `[A-Za-z0-9_]`
+/// トークン文字は [`is_ident_char`] による。
 fn second_token_range(source: &str, stmt_start: usize) -> Option<(usize, usize)> {
     let slice = source.get(stmt_start..)?;
-    let is_token_char = |c: char| c.is_ascii_alphanumeric() || c == '_';
 
     let mut offset = 0usize;
 
@@ -94,7 +93,7 @@ fn second_token_range(source: &str, stmt_start: usize) -> Option<(usize, usize)>
     // キーワード本体をスキップ
     while offset < slice.len() {
         let ch = slice[offset..].chars().next()?;
-        if !is_token_char(ch) {
+        if !is_ident_char(ch) {
             break;
         }
         offset += ch.len_utf8();
@@ -108,7 +107,7 @@ fn second_token_range(source: &str, stmt_start: usize) -> Option<(usize, usize)>
     // lane_ref の末尾まで進む
     while offset < slice.len() {
         let ch = slice[offset..].chars().next()?;
-        if !is_token_char(ch) {
+        if !is_ident_char(ch) {
             break;
         }
         offset += ch.len_utf8();
@@ -152,7 +151,8 @@ pub(crate) fn find_keyword_token_range(
     let kw_bytes = keyword.as_bytes();
     let id_bytes = token.as_bytes();
 
-    let is_token_char = |c: u8| c.is_ascii_alphanumeric() || c == b'_';
+    // 非 ASCII のバイトはどれも語の構成文字ではないので、バイト単位で判定できる。
+    let is_token_char = |b: u8| is_ident_char(char::from(b));
 
     let mut pos = 0usize;
     let bytes = slice.as_bytes();

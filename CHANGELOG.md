@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **LSP の hover / definition / references / rename が、ハイフンを含む lane ID で働かなかったのを修正**: 語の切り出しと単語境界の判定が `-` を含まず、`tang-dynasty` が `tang` と `dynasty` に分かれ、別に `tang` lane があると無関係の lane を参照・リネームしえた。判定を文法の `ident` に合わせて 1 か所にまとめた。**挙動変更**: `rename` は `-` を含む新名称を受理する（先頭の `-` は従来どおり拒否）（#1144）
 - **`?item` の無い `query` import で、取り込むエンティティが実行ごとに変わりえたのを修正**: `?item` が無い行に異なるエンティティが複数ある場合と、結果の行があるのに QID を 1 件も取り出せない場合はエラーにする。**挙動変更**: 該当するクエリはこれまで成功していたが失敗するようになる（`?item` という変数名で選択すれば解消する）（#1138）
 - **長い期間の年表で目盛りが重なり、極端な range では描画が終わらなかったのを修正**: 目盛り間隔は 10000 年固定の上限をやめ、ラベルが重ならない 1・2・5 の 10 の累乗倍まで広げる。時間軸が 1,000,000,000px を超える、または目盛り・グリッド線（month / day の補助目盛りを含む）が 1,000,000 個を超える入力はエラーにする。**挙動変更**: 上限を超える入力はエラーになる（range を狭めるか `--scale` を下げる）。**Rust API の変更**: `tdsl_render::RenderError` に `AxisTooLong` / `TooManyAxisPositions` を追加した（#1135）
 - **VS Code 拡張の snippets が現行文法でパースできない構文を挿入していたのを修正**: `lane` 定義を除く 11 件を `grammar.pest` に合わせて書き直した。全 snippet をパースするテストを追加した（#1134）
