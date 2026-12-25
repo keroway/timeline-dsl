@@ -102,7 +102,15 @@ const tdslLanguage = StreamLanguage.define<TdslState>({
       return 'atom'
     }
 
-    // 数値リテラル — 日付（YYYY-MM-DD）・年月（YYYY-MM）・年（-?YYYY）。識別子の前にチェック
+    // 数値リテラル — 日時・日付（YYYY-MM-DD）・年月（YYYY-MM）・年（-?YYYY）。識別子の前にチェック
+    // 日時は grammar.pest の date_time_lit に合わせ、秒と Z / ±HH:MM を任意で含む。
+    if (
+      stream.match(
+        /^-?\d{1,4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?(Z|[+-]\d{2}:\d{2})?/
+      )
+    ) {
+      return 'number'
+    }
     if (stream.match(/^\d{1,4}-\d{2}-\d{2}/)) {
       return 'number'
     }
