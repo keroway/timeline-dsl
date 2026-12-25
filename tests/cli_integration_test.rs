@@ -708,10 +708,16 @@ span b 3..4 "static-b" { tags ["static"]; };
     let _ = std::fs::remove_file(&first);
     let _ = std::fs::remove_file(&second);
 
+    let stderr = String::from_utf8_lossy(&out.stderr);
     assert!(
         out.status.success(),
-        "merge --offline exited non-zero: {}",
-        String::from_utf8_lossy(&out.stderr)
+        "merge --offline exited non-zero: {stderr}"
+    );
+    // Only offline lowering emits this, so it fails a miswired flag even when a
+    // cached entity without claims would leave the item list unchanged.
+    assert!(
+        stderr.contains("were not resolved (offline lowering)"),
+        "expected the offline lowering warning: {stderr}"
     );
     let ir: serde_json::Value = serde_json::from_slice(&out.stdout).expect("valid JSON on stdout");
     let field = |array: &str, key: &str| -> Vec<String> {
@@ -725,6 +731,7 @@ span b 3..4 "static-b" { tags ["static"]; };
     assert_eq!(ir["meta"]["title"], "first");
     assert_eq!(field("lanes", "id"), ["a", "b"]);
     assert_eq!(field("items", "label"), ["static-a", "static-b"]);
+    assert_eq!(field("items", "lane"), ["a", "b"]);
 }
 
 /// `tdsl build <file> --offline --output <path>` writes valid JSON to a file.
