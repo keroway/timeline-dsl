@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::time::Duration;
 
 use async_trait::async_trait;
@@ -369,30 +369,51 @@ impl WikidataClient for HttpWikidataClient {
             .json()
             .await?;
 
-        let qids = resp
-            .results
-            .bindings
-            .into_iter()
-            .filter_map(|mut row| {
-                // Prefer the `item` key (Wikidata SPARQL convention: SELECT ?item WHERE ...),
-                // then fall back to any URI-valued binding that looks like a Wikidata entity URL.
-                let value = if let Some(v) = row.remove("item") {
-                    Some(v.value)
-                } else {
-                    row.into_values()
-                        .find(|v| v.value.starts_with("http://www.wikidata.org/entity/Q"))
-                        .map(|v| v.value)
-                }?;
-                value
-                    .rsplit('/')
-                    .next()
-                    .filter(|s| s.starts_with('Q'))
-                    .map(String::from)
-            })
-            .collect();
-
-        Ok(qids)
+        extract_qids(resp)
     }
+}
+
+/// Extract one QID per result row of a SPARQL response.
+///
+/// A row's `item` binding wins (`SELECT ?item WHERE ...`). Without it, the row
+/// must contain at most one distinct Wikidata entity URI: picking one of several
+/// would depend on `HashMap` iteration order (#1138). Rows without any entity
+/// are skipped, but a non-empty response that yields no QID at all is an error.
+fn extract_qids(resp: SparqlResponse) -> Result<Vec<String>, WikidataError> {
+    let row_count = resp.results.bindings.len();
+    let mut qids = Vec::with_capacity(row_count);
+
+    for mut row in resp.results.bindings {
+        let value = match row.remove("item") {
+            Some(v) => Some(v.value),
+            None => {
+                let uris: BTreeSet<String> = row
+                    .into_values()
+                    .map(|v| v.value)
+                    .filter(|v| v.starts_with("http://www.wikidata.org/entity/Q"))
+                    .collect();
+                if uris.len() > 1 {
+                    let uris = uris.into_iter().collect::<Vec<_>>().join(", ");
+                    return Err(WikidataError::InvalidInput(format!(
+                        "SPARQL result row has no ?item variable and several entities ({uris}); name the variable to import ?item"
+                    )));
+                }
+                uris.into_iter().next()
+            }
+        };
+        let qid = value.as_deref().and_then(|v| v.rsplit('/').next());
+        if let Some(qid) = qid.filter(|s| s.starts_with('Q')) {
+            qids.push(qid.to_string());
+        }
+    }
+
+    if row_count > 0 && qids.is_empty() {
+        return Err(WikidataError::InvalidInput(format!(
+            "SPARQL query returned {row_count} rows but no Wikidata entity; select the entity as ?item"
+        )));
+    }
+
+    Ok(qids)
 }
 
 #[cfg(test)]
@@ -492,28 +513,67 @@ mod tests {
         );
     }
 
-    /// Helper: parse a SPARQL JSON response and extract QIDs using the same
-    /// logic as `HttpWikidataClient::sparql_query`.
-    fn extract_qids_from_sparql_json(payload: &str) -> Vec<String> {
-        let resp: SparqlResponse = serde_json::from_str(payload).unwrap();
-        resp.results
-            .bindings
-            .into_iter()
-            .filter_map(|mut row| {
-                let value = if let Some(v) = row.remove("item") {
-                    Some(v.value)
-                } else {
-                    row.into_values()
-                        .find(|v| v.value.starts_with("http://www.wikidata.org/entity/Q"))
-                        .map(|v| v.value)
-                }?;
-                value
-                    .rsplit('/')
-                    .next()
-                    .filter(|s| s.starts_with('Q'))
-                    .map(String::from)
-            })
-            .collect()
+    fn extract_qids_from_sparql_json(payload: &str) -> Result<Vec<String>, WikidataError> {
+        extract_qids(serde_json::from_str(payload).unwrap())
+    }
+
+    #[test]
+    fn parse_sparql_response_rejects_multiple_entities_without_item() {
+        let payload = r#"
+        {
+          "results": {
+            "bindings": [
+              {
+                "person": { "value": "http://www.wikidata.org/entity/Q42" },
+                "country": { "value": "http://www.wikidata.org/entity/Q145" }
+              }
+            ]
+          }
+        }"#;
+
+        let err = extract_qids_from_sparql_json(payload).unwrap_err();
+        assert!(
+            matches!(&err, WikidataError::InvalidInput(m) if m.contains("?item")),
+            "{err}"
+        );
+    }
+
+    #[test]
+    fn parse_sparql_response_accepts_same_entity_in_two_variables() {
+        let payload = r#"
+        {
+          "results": {
+            "bindings": [
+              {
+                "a": { "value": "http://www.wikidata.org/entity/Q42" },
+                "b": { "value": "http://www.wikidata.org/entity/Q42" },
+                "label": { "value": "Douglas Adams" }
+              }
+            ]
+          }
+        }"#;
+
+        assert_eq!(extract_qids_from_sparql_json(payload).unwrap(), ["Q42"]);
+    }
+
+    #[test]
+    fn parse_sparql_response_rejects_rows_without_any_entity() {
+        let payload = r#"
+        {
+          "results": {
+            "bindings": [ { "label": { "value": "Douglas Adams" } } ]
+          }
+        }"#;
+
+        let err = extract_qids_from_sparql_json(payload).unwrap_err();
+        assert!(matches!(err, WikidataError::InvalidInput(_)), "{err}");
+    }
+
+    #[test]
+    fn parse_sparql_response_allows_empty_result() {
+        let payload = r#"{ "results": { "bindings": [] } }"#;
+
+        assert!(extract_qids_from_sparql_json(payload).unwrap().is_empty());
     }
 
     #[test]
@@ -535,7 +595,7 @@ mod tests {
           }
         }"#;
 
-        let qids = extract_qids_from_sparql_json(payload);
+        let qids = extract_qids_from_sparql_json(payload).unwrap();
         assert_eq!(qids, vec!["Q42", "Q7209"]);
     }
 
@@ -556,7 +616,7 @@ mod tests {
           }
         }"#;
 
-        let qids = extract_qids_from_sparql_json(payload);
+        let qids = extract_qids_from_sparql_json(payload).unwrap();
         assert_eq!(qids, vec!["Q7183", "Q7209"]);
     }
 

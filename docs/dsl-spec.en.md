@@ -242,6 +242,8 @@ import wikidata as wd {
 
 **Reference name uniqueness**: Within one `import` block, a reference name (the `as` alias; otherwise the lowercase QID for `entity`, `query_0`, `query_1`, ... for `query`, and the lowercase QID of each `query` result) cannot point to two different targets. A collision is an error ([E120](./error-catalog.md#e120-import-ブロック内の参照名の重複)). Different blocks may reuse the same name.
 
+**`query` result variable**: Name the entity to import `?item` (`SELECT ?item WHERE { ... }`). A row without `?item` imports the only entity it contains. It is an error if such a row contains several different entities, or if the result has rows but no entity can be extracted from any of them.
+
 **`query` result limit**: Each `query` imports at most 50 entities. If it returns more than 50 unique QIDs, a warning is emitted and only the first 50 in **QID string order** are imported (for example, `Q1000` comes before `Q2`). A SPARQL `ORDER BY` does not affect which 50 are kept. To control the selection, narrow the query to 50 or fewer results with conditions or `LIMIT`.
 
 #### Re-import policies
