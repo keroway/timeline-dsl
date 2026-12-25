@@ -458,7 +458,7 @@ enum Commands {
     /// warnings), completion (DSL keyword completion), hover (lane ID -> lane info,
     /// QID -> cached entity info), definition, references, rename, documentSymbol,
     /// codeAction (lint --fix quick fixes), and formatting (canonical source
-    /// formatting; comments are not preserved).
+    /// formatting; comments are preserved, but comments inside blocks may move).
     Lsp,
 }
 

@@ -32,7 +32,6 @@ describe('i18n key parity', () => {
       'appLintFixCommentConfirm',
       'appLintFixConfirm',
       'appLintFixed',
-      'appLintFixedCommentWarning',
       'fileAccessUnsupported',
       'fileAccessDownloadFallback',
       'fileAccessSaved',
@@ -315,6 +314,22 @@ describe('i18n batch 2 migration coverage', () => {
       expect(ja(key), `key "${key}" should differ between locales`).not.toBe(
         en(key)
       )
+    }
+  })
+})
+
+// ─── Comment preservation notices (#1150) ─────────────────────────────────────
+describe('i18n comment notices', () => {
+  it('does not claim that format / lint --fix drop comments', () => {
+    const ja = createTranslator('ja')
+    const en = createTranslator('en')
+    for (const key of [
+      'appFormattedCommentWarning',
+      'appLintFixCommentConfirm',
+    ] as const) {
+      expect(ja(key)).not.toContain('保持されません')
+      expect(en(key)).not.toContain('not be preserved')
+      expect(en(key)).not.toContain('not preserved')
     }
   })
 })
