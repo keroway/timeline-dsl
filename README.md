@@ -401,8 +401,9 @@ Key inputs:
 | `output` | `<basename>.<format>` | Output file path |
 | `offline` | `false` | Skip Wikidata fetching (recommended for CI) |
 | `interactive` | `false` | Interactive HTML output (when `format: html`) |
-| `show_table` | `false` | Append an item listing table after the SVG (when `format: html`) |
+| `show_table` | `false` | Append an item listing table below the timeline (all formats) |
 | `theme` | — | Theme: `default` / `dark` / `print` / `pastel` |
+| `scale` | — | Pixels per year on the horizontal axis |
 | `version` | `latest` | tdsl version to use (e.g. `v1.5.0`) |
 
 The `output_path` output contains the absolute path to the generated file.

@@ -125,6 +125,24 @@ jobs:
           test -f "$OUTPUT_PATH"
           [[ "$OUTPUT_PATH" == *.pdf ]]
 
+      - name: Render HTML with item table
+        id: render-table
+        uses: ./
+        with:
+          file: examples/china_dynasties.tdsl
+          format: html
+          offline: "true"
+          show_table: "true"
+          output: with-table.html
+
+      - name: Verify item table
+        shell: bash
+        env:
+          OUTPUT_PATH: ${{ steps.render-table.outputs.output_path }}
+        run: |
+          set -euo pipefail
+          grep -Fq '<div class="tdsl-table-wrap">' "$OUTPUT_PATH"
+
       - name: Render with custom output path
         id: render-output
         uses: ./
