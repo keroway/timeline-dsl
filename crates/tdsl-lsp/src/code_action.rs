@@ -2,7 +2,8 @@
 //!
 //! `tdsl lint --fix` 相当の安全な自動修正を quick fix として提供する。
 //! MVP では「自動修正可能な lint をすべて修正」する**単一の全文置換**アクションを返す
-//! （`tdsl lint --fix` と同じ振る舞い = 全文再 emit のため、コメントは整形時に失われる）。
+//! （`tdsl lint --fix` と同じ振る舞い = 全文再 emit。コメントは保持されるが、
+//! ブロック内部のコメントは境界へ移動することがある）。
 //!
 //! - fixable な lint issue が 1 件も無い場合はアクションを返さない（空 vec）。
 //! - fixable でない issue（`unknown_lane` / `duplicate_id` / `empty_label`）しか無い場合も空 vec。

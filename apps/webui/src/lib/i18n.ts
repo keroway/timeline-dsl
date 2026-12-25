@@ -33,7 +33,6 @@ export type Dictionary = {
   appLintFixConfirm: string
   appLintFixed: string
   appStaleResultDiscarded: string
-  appLintFixedCommentWarning: string
   fileAccessUnsupported: string
   fileAccessDownloadFallback: string
   fileAccessSaved: string
@@ -309,18 +308,17 @@ const ja: Dictionary = {
   appFormatFailed: '整形に失敗しました: {msg}',
   appAlreadyFormatted: '既に整形済みです',
   appFormatted: '整形しました',
-  appFormattedCommentWarning: '整形しました（コメントは保持されません）',
+  appFormattedCommentWarning:
+    '整形しました（ブロック内のコメントは移動することがあります）',
   appLintFixFailed: 'Lint fix に失敗しました: {msg}',
   appLintFixNoIssues: '自動修正可能な lint 問題はありません',
   appLintFixCommentConfirm:
-    'lint --fix を適用します。コメントとフォーマットは保持されません。続行しますか？',
+    'lint --fix を適用します。フォーマットは再整形されます。コメントは保持されますが、ブロック内のコメントは移動することがあります。続行しますか？',
   appLintFixConfirm:
     'lint --fix を適用します。フォーマットも再整形されます。続行しますか？',
   appLintFixed: 'lint --fix を適用しました',
   appStaleResultDiscarded:
     '処理中に文書が変更されたため、結果を適用しませんでした',
-  appLintFixedCommentWarning:
-    'lint --fix を適用しました（コメントは保持されません）',
   fileAccessUnsupported:
     'このブラウザは直接オープン/上書き保存に非対応です。従来のファイル選択とダウンロード保存を使用します。',
   fileAccessDownloadFallback:
@@ -611,17 +609,17 @@ const en: Dictionary = {
   appFormatFailed: 'Format failed: {msg}',
   appAlreadyFormatted: 'Already formatted',
   appFormatted: 'Formatted',
-  appFormattedCommentWarning: 'Formatted (comments are not preserved)',
+  appFormattedCommentWarning:
+    'Formatted (comments inside blocks may have moved)',
   appLintFixFailed: 'Lint fix failed: {msg}',
   appLintFixNoIssues: 'No auto-fixable lint issues',
   appLintFixCommentConfirm:
-    'Apply lint --fix? Comments and formatting will not be preserved. Continue?',
+    'Apply lint --fix? Formatting will be re-applied. Comments are preserved, but comments inside blocks may move. Continue?',
   appLintFixConfirm:
     'Apply lint --fix? Formatting will also be re-applied. Continue?',
   appLintFixed: 'Lint --fix applied',
   appStaleResultDiscarded:
     'The document changed while processing, so the result was not applied',
-  appLintFixedCommentWarning: 'Lint --fix applied (comments are not preserved)',
   fileAccessUnsupported:
     'This browser does not support direct open/overwrite save. Falling back to file input and downloads.',
   fileAccessDownloadFallback:
