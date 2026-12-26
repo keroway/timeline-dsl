@@ -36,7 +36,7 @@ const KEYWORD_DOCS: Record<string, string> = {
   entity:
     '単一の Wikidata エンティティをインポートする。`entity Q… as alias;`。',
   wikidata: 'インポート元データソース名。Wikidata を指す。',
-  unit: '時間軸の単位。`unit year;`（year / month / day）。',
+  unit: '時間軸の単位。`unit year;`（year / month / day / hour / minute / second）。',
   range: '年表の表示範囲。`range 開始..終了;`（`..` 区切り・コロン無し）。',
   calendar: '暦法。`calendar proleptic_gregorian;`。',
   kind: 'lane の種別（dynasty / person / event / era / custom など）。色や見た目に影響する。',
@@ -52,9 +52,12 @@ const KEYWORD_DOCS: Record<string, string> = {
   time: 'map ブロックで event の時点を計算する式。`time claim(P569).year;`。',
   target_type: 'map の変換先種別（span / event / event_range）。',
   id: 'アイテムの一意 ID（block option）。`id "span:qin";`。',
-  merge_by_source: '再インポートポリシー: 同一 source のアイテムをマージする。',
-  overwrite_imported: '再インポートポリシー: インポート品を上書きする。',
-  keep_manual: '再インポートポリシー: 手動定義を温存する。',
+  merge_by_source:
+    '再インポートポリシー（既定）: ID が衝突した場合はエラーにする（マージはしない）。',
+  overwrite_imported:
+    '再インポートポリシー: ID が衝突した場合、既存がインポート済みのアイテムなら上書きする。手動定義との衝突はエラー。',
+  keep_manual:
+    '再インポートポリシー: ID が衝突した場合はインポート側をスキップし、既存のアイテムを保持する。',
   proleptic_gregorian: '先発グレゴリオ暦。既定の calendar 値。',
   year: '単位 / プロパティ値としての「年」。`claim(P569).year` など。',
   dynasty: 'lane の kind: 王朝。',
@@ -65,6 +68,11 @@ const KEYWORD_DOCS: Record<string, string> = {
     'フィールド別インポート優先度を定義する policy ブロック。`policy field_priority { label: manual; time: wikidata; tags: merge; }`。',
   origin:
     'アイテムの由来を表す block option。`origin imported;`（manual / imported）。',
+}
+
+/** ホバーで表示するキーワード説明。説明が無い語は undefined。 */
+export function keywordDoc(word: string): string | undefined {
+  return Object.hasOwn(KEYWORD_DOCS, word) ? KEYWORD_DOCS[word] : undefined
 }
 
 // ─── Source analysis (regex-based, mirrors makeTdslCompletionSource) ──────────
@@ -233,7 +241,7 @@ export function tdslHover(getSource: () => string): Extension {
         )
       }
 
-      const doc = KEYWORD_DOCS[word]
+      const doc = keywordDoc(word)
       if (doc) {
         return mk(tipFrom, tipTo, makeTooltipDom('keyword', word, doc))
       }
