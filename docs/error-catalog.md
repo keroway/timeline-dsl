@@ -100,15 +100,15 @@ span dynasty -206..-9 "秦" {};
 
 **メッセージ**: `Unknown re-import policy: {value}`
 
-**原因**: `import` ブロックの `on_reimport` に指定したポリシー名が不正です。
+**原因**: `import` ブロックの `policy` に指定したポリシー名が不正です。
 
 **修正方法**: 使用できるポリシーは以下の3つです。
 
 | 値 | 説明 |
 |---|---|
-| `merge_by_source` | ソースが同じアイテムをマージ（デフォルト） |
-| `overwrite_imported` | インポートアイテムを上書き |
-| `keep_manual` | 手動アイテムを優先して保持 |
+| `merge_by_source` | ID 衝突をエラーとして扱う（デフォルト） |
+| `overwrite_imported` | 既存のインポート済み項目のみ上書き。手動定義との衝突はエラー |
+| `keep_manual` | ID 衝突時はインポート側をスキップして既存項目を保持 |
 
 ---
 

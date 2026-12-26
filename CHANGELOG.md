@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **WebUI のホバー説明が `merge_by_source` を「同一 source のアイテムをマージする」と誤案内し、`unit` の 3 単位を欠いていたのを修正**: 再インポート 3 ポリシーは ID 衝突時のエラー・上書き・保持の条件を示し、`unit` は `year` / `month` / `day` / `hour` / `minute` / `second` を列挙する（#1160）
 - **WebUI と VS Code の日時ハイライトが、秒と UTC オフセットの手前で切れていたのを修正**: `1969-07-20T20:17:40Z` や `2024-06-10T10:00+09:00` を 1 つの数値トークンにする（#1159）
 - **`check` / `lint` の複数入力 `--format json` から、パース・lowering などで失敗したファイルが抜けていたのを修正**: 失敗ファイルも入力順の位置に `file` / `ok: false` / `error` を持つ要素として残る。単一入力の出力と終了コードは変わらない（#1156）
 - **`export-csv` が空文字の `note` を往復で失わせ、空白のみの `label` を `import-csv` が受け付けない CSV に書き出していたのを修正**: 該当する item があるとレーン・種別・列名を示すエラーで終了し、CSV を出力しない。**挙動変更**: `note ""` や空白のみの label を含む入力の `export-csv` はこれまで成功していたが失敗するようになる（#1155）
