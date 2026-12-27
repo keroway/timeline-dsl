@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **WebUI の手動履歴の名前変更・個別削除で、ブラウザの保存領域への書き込み失敗が通知されなかったのを修正**: 失敗するとエラー通知を出し、一覧は保存されている内容のまま表示する（#1172）
 - **WebUI の `timeline` のホバー説明が、アイテムをブロック内に書くよう案内していたのを修正**: ブロック内にはメタ情報だけを書き、lane とアイテムはブロックの外に書くと説明する（#1171）
 - **`import-csv` の時刻エラーと CSV 入出力の仕様書に、秒と UTC オフセット付きの形式が抜けていたのを修正**: エラーは `YYYY-MM-DDTHH:MM[:SS][Z|±HH:MM]` を含めて案内する。受理・出力する形式は変わらない（#1170）
 - **複数行の `group` 内の `unused_lane` が、どの lane も `group` の開始行を指していたのを修正**: 各 lane の宣言行を指す。`lint` のテキスト / JSON 出力と LSP の診断の位置が変わる。**Rust API の変更**: `tdsl_parser::ast::LaneDecl` に `span` フィールドを追加した（#1166）

@@ -136,17 +136,19 @@ export function pushManualSnapshot(
   return writeSnapshots(HISTORY_MANUAL_KEY, [snap, ...snaps]) ? snap : null
 }
 
-export function renameManualSnapshot(id: string, label: string): void {
+// 保存に成功したかを返す
+export function renameManualSnapshot(id: string, label: string): boolean {
   const snaps = readSnapshots(HISTORY_MANUAL_KEY)
-  writeSnapshots(
+  return writeSnapshots(
     HISTORY_MANUAL_KEY,
     snaps.map((s) => (s.id === id ? { ...s, label } : s))
   )
 }
 
-export function deleteManualSnapshot(id: string): void {
+// 保存に成功したかを返す
+export function deleteManualSnapshot(id: string): boolean {
   const snaps = readSnapshots(HISTORY_MANUAL_KEY)
-  writeSnapshots(
+  return writeSnapshots(
     HISTORY_MANUAL_KEY,
     snaps.filter((s) => s.id !== id)
   )

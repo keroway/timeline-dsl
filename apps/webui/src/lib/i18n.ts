@@ -189,6 +189,8 @@ export type Dictionary = {
   historyManualSnapshotLabel: string // {datetime}
   historySavedToHistory: string // {label}
   historySaveFailed: string
+  historyRenameFailed: string
+  historyDeleteFailed: string
   sourceAutoSaveFailed: string
   sourceAutoSaveClearFailed: string
   historyClearedAll: string
@@ -483,6 +485,10 @@ const ja: Dictionary = {
   historySavedToHistory: '履歴に保存しました: {label}',
   historySaveFailed:
     '履歴に保存できませんでした（ブラウザの保存容量を超えた可能性があります）',
+  historyRenameFailed:
+    '履歴の名前を変更できませんでした（ブラウザの保存領域に書き込めません）',
+  historyDeleteFailed:
+    '履歴を削除できませんでした（ブラウザの保存領域に書き込めません）',
   sourceAutoSaveFailed:
     '編集内容を自動保存できませんでした（ブラウザの保存容量を超えたか、ストレージが使えません）。リロードすると失われるため、ファイルとして保存してください',
   sourceAutoSaveClearFailed:
@@ -783,6 +789,10 @@ const en: Dictionary = {
   historyManualSnapshotLabel: 'Manual save — {datetime}',
   historySavedToHistory: 'Saved to history: {label}',
   historySaveFailed: 'Could not save to history (browser storage may be full)',
+  historyRenameFailed:
+    'Could not rename the history entry (browser storage is not writable)',
+  historyDeleteFailed:
+    'Could not delete the history entry (browser storage is not writable)',
   sourceAutoSaveFailed:
     'Could not auto-save your edits (browser storage may be full or unavailable). They will be lost on reload, so save them as a file',
   sourceAutoSaveClearFailed:
