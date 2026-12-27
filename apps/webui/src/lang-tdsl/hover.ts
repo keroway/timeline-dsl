@@ -100,7 +100,19 @@ interface SourceModel {
   importSources: Map<string, ImportSourceInfo>
 }
 
-function analyzeSource(src: string): SourceModel {
+/**
+ * コメントを空白 1 文字に置き換える。文字列リテラル内の `//` や `/*` は残す
+ * （grammar.pest の string_literal / COMMENT に合わせる）。
+ */
+function stripComments(src: string): string {
+  return src.replace(
+    /"(?:[^"\\]|\\[\s\S])*"|\/\/[^\n]*|\/\*[\s\S]*?\*\//g,
+    (token) => (token.startsWith('"') ? token : ' ')
+  )
+}
+
+export function analyzeSource(source: string): SourceModel {
+  const src = stripComments(source)
   const lanes = new Map<string, LaneInfo>()
   // lane "label" as id { kind X; order N; }
   // ident は grammar.pest 通り 2 文字目以降にハイフンを許す（[A-Za-z_][\w-]*）。

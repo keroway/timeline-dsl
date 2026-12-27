@@ -1,5 +1,33 @@
 import { describe, expect, it } from 'vitest'
-import { keywordDoc } from './hover.ts'
+import { analyzeSource, keywordDoc } from './hover.ts'
+
+describe('ホバー用のソース解析', () => {
+  it('コメントアウトした lane は定義として扱わない', () => {
+    const { lanes } = analyzeSource(
+      [
+        'lane "Active" as a {}',
+        '// lane "Old" as a {}',
+        '/* lane "Draft" as b {} */',
+      ].join('\n')
+    )
+    expect(lanes.get('a')?.label).toBe('Active')
+    expect(lanes.has('b')).toBe(false)
+  })
+
+  it('文字列内のコメント記号は保持する', () => {
+    const { lanes } = analyzeSource(
+      [
+        'lane "http://example.com" as a {}',
+        'lane "x /* y" as b {}',
+        'lane "say \\"//\\"" as c {}',
+        'lane "z */" as d {}',
+      ].join('\n')
+    )
+    expect(lanes.get('a')?.label).toBe('http://example.com')
+    expect(lanes.get('b')?.label).toBe('x /* y')
+    expect(lanes.get('d')?.label).toBe('z */')
+  })
+})
 
 describe('キーワードのホバー説明', () => {
   it('timeline はメタ情報をブロック内、アイテムをブロック外に書くと説明する', () => {
