@@ -101,9 +101,19 @@ describe('pushManualSnapshot', () => {
 describe('renameManualSnapshot', () => {
   it('指定 ID のラベルを変更できる', () => {
     const snap = pushManual('src', 'old')
-    renameManualSnapshot(snap.id, 'new')
+    expect(renameManualSnapshot(snap.id, 'new')).toBe(true)
     const snaps = readManualSnapshots()
     expect(snaps[0].label).toBe('new')
+  })
+
+  it('setItem が失敗したら false を返し元の履歴を保つ', () => {
+    const snap = pushManual('src', 'old')
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('quota', 'QuotaExceededError')
+    })
+    expect(renameManualSnapshot(snap.id, 'new')).toBe(false)
+    vi.restoreAllMocks()
+    expect(readManualSnapshots()).toEqual([snap])
   })
 })
 
@@ -111,10 +121,20 @@ describe('deleteManualSnapshot', () => {
   it('指定 ID のスナップショットを削除できる', () => {
     const s1 = pushManual('src1', 'a')
     const s2 = pushManual('src2', 'b')
-    deleteManualSnapshot(s1.id)
+    expect(deleteManualSnapshot(s1.id)).toBe(true)
     const snaps = readManualSnapshots()
     expect(snaps).toHaveLength(1)
     expect(snaps[0].id).toBe(s2.id)
+  })
+
+  it('setItem が失敗したら false を返し元の履歴を保つ', () => {
+    const snap = pushManual('src', 'a')
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('quota', 'QuotaExceededError')
+    })
+    expect(deleteManualSnapshot(snap.id)).toBe(false)
+    vi.restoreAllMocks()
+    expect(readManualSnapshots()).toEqual([snap])
   })
 })
 

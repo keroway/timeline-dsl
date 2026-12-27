@@ -128,7 +128,9 @@ export function useHistorySnapshots(params: Params): HistoryApi {
 
   function handleRenameCommit() {
     if (renamingId && renameValue.trim()) {
-      renameManualSnapshot(renamingId, renameValue.trim())
+      if (!renameManualSnapshot(renamingId, renameValue.trim())) {
+        showToast(t('historyRenameFailed'), 'error')
+      }
       setManualSnaps(readManualSnapshots())
     }
     setRenamingId(null)
@@ -141,7 +143,9 @@ export function useHistorySnapshots(params: Params): HistoryApi {
   }
 
   function handleDeleteManual(id: string) {
-    deleteManualSnapshot(id)
+    if (!deleteManualSnapshot(id)) {
+      showToast(t('historyDeleteFailed'), 'error')
+    }
     setManualSnaps(readManualSnapshots())
   }
 

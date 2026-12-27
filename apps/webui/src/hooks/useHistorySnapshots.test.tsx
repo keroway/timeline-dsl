@@ -93,6 +93,44 @@ describe('useHistorySnapshots 自動スナップショット', () => {
     ])
   })
 
+  function failSetItem() {
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('quota', 'QuotaExceededError')
+    })
+  }
+
+  it('名前変更の保存が失敗したら失敗通知を出し、元のラベルを表示する', () => {
+    render('A', false)
+    act(() => latest?.handleSaveToHistory())
+    const before = latest?.manualSnaps ?? []
+    expect(before).toHaveLength(1)
+    act(() => latest?.handleRenameStart(before[0]))
+    act(() => latest?.setRenameValue('renamed'))
+    toasts = []
+    failSetItem()
+    act(() => latest?.handleRenameCommit())
+    vi.restoreAllMocks()
+    expect(latest?.manualSnaps).toEqual(before)
+    expect(toasts).toEqual([
+      { message: 'historyRenameFailed', variant: 'error' },
+    ])
+  })
+
+  it('個別削除の保存が失敗したら失敗通知を出し、履歴を表示し続ける', () => {
+    render('A', false)
+    act(() => latest?.handleSaveToHistory())
+    const before = latest?.manualSnaps ?? []
+    expect(before).toHaveLength(1)
+    toasts = []
+    failSetItem()
+    act(() => latest?.handleDeleteManual(before[0].id))
+    vi.restoreAllMocks()
+    expect(latest?.manualSnaps).toEqual(before)
+    expect(toasts).toEqual([
+      { message: 'historyDeleteFailed', variant: 'error' },
+    ])
+  })
+
   it('全件削除が失敗したら失敗通知を出し、残った履歴を表示し続ける', () => {
     render('A', false)
     act(() => latest?.handleSaveToHistory())
