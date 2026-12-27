@@ -2,6 +2,16 @@ import { describe, expect, it } from 'vitest'
 import { keywordDoc } from './hover.ts'
 
 describe('キーワードのホバー説明', () => {
+  it('timeline はメタ情報をブロック内、アイテムをブロック外に書くと説明する', () => {
+    const doc = keywordDoc('timeline')
+    expect(doc).toContain(
+      'ブロック内に書くのは title / unit / range / calendar / color_map のみ'
+    )
+    expect(doc).toContain(
+      'lane と span / event / event_range はブロックの外（トップレベル）に書く'
+    )
+  })
+
   it('merge_by_source は既定で ID 衝突をエラーにすると説明する', () => {
     const doc = keywordDoc('merge_by_source')
     expect(doc).toContain('既定')
