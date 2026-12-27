@@ -8,7 +8,7 @@ import { hoverTooltip, type Tooltip } from '@codemirror/view'
 const KEYWORD_DOCS: Record<string, string> = {
   // Block keywords
   timeline:
-    '年表全体を定義するトップレベルブロック。unit / range / calendar などのメタと各アイテムを内包する。',
+    '年表のメタ情報を定義するトップレベルブロック。ブロック内に書くのは title / unit / range / calendar / color_map のみ。lane と span / event / event_range はブロックの外（トップレベル）に書く。',
   lane: 'アイテムを並べる横帯（レーン）を定義する。`lane "ラベル" as id { kind …; order …; }`。',
   group: '複数の lane をまとめるグループ。`group "ラベル" { lane … }`。',
   import:
