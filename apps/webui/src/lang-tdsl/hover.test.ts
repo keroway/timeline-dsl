@@ -1,5 +1,44 @@
 import { describe, expect, it } from 'vitest'
-import { keywordDoc } from './hover.ts'
+import { analyzeSource, keywordDoc } from './hover.ts'
+
+describe('ホバー用のソース解析', () => {
+  it('コメントアウトした lane は定義として扱わない', () => {
+    const { lanes } = analyzeSource(
+      [
+        'lane "Active" as a {}',
+        '// lane "Old" as a {}',
+        '/* lane "Draft" as b {} */',
+      ].join('\n')
+    )
+    expect(lanes.get('a')?.label).toBe('Active')
+    expect(lanes.has('b')).toBe(false)
+  })
+
+  // 走査が入力長の二乗になると、この大きさではテストのタイムアウトを超える。
+  it.each(['/*a', '\\"'])(
+    '閉じていない %s が大量に続いても解析が終わる',
+    (unit) => {
+      const src = `lane "Active" as a {}\n"${unit.repeat(200_000)}`
+      expect(analyzeSource(src).lanes.get('a')?.label).toBe('Active')
+      const bare = `lane "Active" as a {}\n${unit.repeat(200_000)}`
+      expect(analyzeSource(bare).lanes.get('a')?.label).toBe('Active')
+    }
+  )
+
+  it('文字列内のコメント記号は保持する', () => {
+    const { lanes } = analyzeSource(
+      [
+        'lane "http://example.com" as a {}',
+        'lane "x /* y" as b {}',
+        'lane "say \\"//\\"" as c {}',
+        'lane "z */" as d {}',
+      ].join('\n')
+    )
+    expect(lanes.get('a')?.label).toBe('http://example.com')
+    expect(lanes.get('b')?.label).toBe('x /* y')
+    expect(lanes.get('d')?.label).toBe('z */')
+  })
+})
 
 describe('キーワードのホバー説明', () => {
   it('timeline はメタ情報をブロック内、アイテムをブロック外に書くと説明する', () => {
