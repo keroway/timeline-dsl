@@ -103,7 +103,8 @@ impl LoweringContext {
                                     value: value.to_string(),
                                     expected: supported_timeline_units(),
                                 });
-                                continue;
+                                // calendar と同じく meta は組み立てて続行する（#1178）。
+                                TimelineUnit::Year
                             }
                         },
                         None => TimelineUnit::Year,
