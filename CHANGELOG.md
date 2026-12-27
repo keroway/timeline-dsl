@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **WebUI と VS Code で `field_priority` の `manual` / `merge` と `filter` の `null` が強調表示されなかったのを修正**: 共通キーワード一覧に 3 語を追加した。LSP のキーワード補完にも出る。`grammar.pest` の英字キーワードが一覧から漏れるとテストが失敗する（#1184）
 - **WebUI のホバー説明が、コメントアウトした定義を読んで有効な定義を上書きしていたのを修正**: 行コメントとブロックコメントを解析対象から除く。文字列内の `//` や `/*` は保持する（#1183）
 - **`timeline` の `unit` が不正なとき、ブロックがあるのに「No timeline block found」も出ていたのを修正**: 未知の `unit` のエラーだけを報告する（#1178）
 - **`fmt` が行コメントの後ろに別のコメントを同じ行へ連結し、整形後のファイルが構文エラーになりえたのを修正**: 行コメントに続くコメントは独立行に出力する。`fmt --write` と同じ整形を使う `lint --fix`・LSP の整形にも反映される。WebUI の整形は npm の `@keroway/tdsl-wasm` を使うため、この修正を含む版の公開と WebUI の依存更新後に反映される（#1176）

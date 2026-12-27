@@ -76,11 +76,78 @@ pub const MISC_KEYWORDS: &[&str] = &[
     "startswith",
     "contains",
     "to",
+    "manual",
+    "merge",
+    "null",
 ];
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// pest の 1 行から文字列リテラル（`"..."`）の中身を取り出す。
+    fn string_literals(line: &str) -> Vec<String> {
+        let mut literals = Vec::new();
+        let mut chars = line.chars();
+        while let Some(c) = chars.next() {
+            if c != '"' {
+                continue;
+            }
+            let mut literal = String::new();
+            while let Some(c) = chars.next() {
+                match c {
+                    '"' => break,
+                    '\\' => literal.extend(chars.next()),
+                    _ => literal.push(c),
+                }
+            }
+            literals.push(literal);
+        }
+        literals
+    }
+
+    /// 文法の英字キーワードが共通リストから漏れていないことを検証する（#1184）。
+    #[test]
+    fn grammar_keywords_are_listed() {
+        // `claim(...)` はエディタ側の専用ルール（式全体の強調）で扱う。
+        const DEDICATED_RULES: &[&str] = &["claim"];
+
+        let grammar_path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../tdsl-parser/src/grammar.pest");
+        let grammar = std::fs::read_to_string(&grammar_path).unwrap_or_else(|e| {
+            panic!(
+                "grammar.pest を読み込めない: {} (パス: {})",
+                e,
+                grammar_path.display()
+            )
+        });
+
+        let words: std::collections::BTreeSet<String> = grammar
+            .lines()
+            .filter(|line| !line.trim_start().starts_with("//"))
+            .flat_map(string_literals)
+            .filter(|lit| lit.len() >= 2 && lit.chars().all(|c| c.is_ascii_lowercase() || c == '_'))
+            .collect();
+        assert!(
+            words.contains("manual") && words.contains("null"),
+            "grammar.pest からキーワードを抽出できていない: {words:?}"
+        );
+
+        let missing: Vec<&str> = words
+            .iter()
+            .map(String::as_str)
+            .filter(|w| {
+                !BLOCK_KEYWORDS.contains(w)
+                    && !ITEM_KEYWORDS.contains(w)
+                    && !MISC_KEYWORDS.contains(w)
+                    && !DEDICATED_RULES.contains(w)
+            })
+            .collect();
+        assert!(
+            missing.is_empty(),
+            "grammar.pest のキーワードが keywords.json にありません: {missing:?}"
+        );
+    }
 
     /// `keywords.json` の単一真実源と Rust 定数のドリフト防止テスト。
     ///
