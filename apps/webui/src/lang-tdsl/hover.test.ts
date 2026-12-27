@@ -14,6 +14,17 @@ describe('ホバー用のソース解析', () => {
     expect(lanes.has('b')).toBe(false)
   })
 
+  // 走査が入力長の二乗になると、この大きさではテストのタイムアウトを超える。
+  it.each(['/*a', '\\"'])(
+    '閉じていない %s が大量に続いても解析が終わる',
+    (unit) => {
+      const src = `lane "Active" as a {}\n"${unit.repeat(200_000)}`
+      expect(analyzeSource(src).lanes.get('a')?.label).toBe('Active')
+      const bare = `lane "Active" as a {}\n${unit.repeat(200_000)}`
+      expect(analyzeSource(bare).lanes.get('a')?.label).toBe('Active')
+    }
+  )
+
   it('文字列内のコメント記号は保持する', () => {
     const { lanes } = analyzeSource(
       [

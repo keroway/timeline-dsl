@@ -105,9 +105,12 @@ interface SourceModel {
  * （grammar.pest の string_literal / COMMENT に合わせる）。
  */
 function stripComments(src: string): string {
+  // 閉じていない文字列・ブロックコメントも末尾まで一度で読み切る。一致に失敗
+  // させると開始位置ごとに末尾まで走査し直し、入力長の二乗の時間がかかる。
   return src.replace(
-    /"(?:[^"\\]|\\[\s\S])*"|\/\/[^\n]*|\/\*[\s\S]*?\*\//g,
-    (token) => (token.startsWith('"') ? token : ' ')
+    /"(?:[^"\\]|\\[\s\S])*"?|\/\/[^\n]*|\/\*[\s\S]*?(\*\/|$)/g,
+    (token: string, blockEnd: string | undefined) =>
+      token.startsWith('"') || blockEnd === '' ? token : ' '
   )
 }
 
