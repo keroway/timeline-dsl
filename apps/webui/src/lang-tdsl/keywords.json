@@ -57,6 +57,9 @@
     "entity",
     "startswith",
     "contains",
-    "to"
+    "to",
+    "manual",
+    "merge",
+    "null"
   ]
 }
