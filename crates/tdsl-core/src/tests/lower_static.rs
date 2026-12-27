@@ -139,12 +139,12 @@ fn lower_rejects_unknown_timeline_unit() {
     let result = lower::lower_static(&file);
     assert!(result.is_err());
     let errors = result.unwrap_err();
-    assert!(errors.iter().any(|e| {
-        matches!(
-            &e.error,
-            error::LoweringError::UnknownTimelineUnit { value, .. } if value == "dey"
-        )
-    }));
+    // 存在する timeline に「No timeline block found」が重ねて出ないこと（#1178）。
+    assert_eq!(errors.len(), 1, "{errors:?}");
+    assert!(matches!(
+        &errors[0].error,
+        error::LoweringError::UnknownTimelineUnit { value, .. } if value == "dey"
+    ));
 }
 
 #[test]
