@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **複数行の `group` 内の `unused_lane` が、どの lane も `group` の開始行を指していたのを修正**: 各 lane の宣言行を指す。`lint` のテキスト / JSON 出力と LSP の診断の位置が変わる。**Rust API の変更**: `tdsl_parser::ast::LaneDecl` に `span` フィールドを追加した（#1166）
 - **`lint` が前後の空白だけが異なるタグを重複と判定し、`lint --fix` と LSP の quick fix がタグの前後空白を削っていたのを修正**: `color_map` の照合はタグを元の文字列で比較するため、削ると色の参照先が変わっていた。非空のタグは元の文字列のまま比較・保持する。完全一致の重複と空・空白のみのタグは引き続き検出・修正する（#1165）
 - **`import-csv` が `main//memo` のようなコメント付きの `lane` を受理し、時刻以降がコメントになった DSL を出力していたのを修正**: `lane` 列全体が識別子であることを要求し、行番号と列名を示して拒否する。**挙動変更**: `main/*memo*/` のようなコメント付きの `lane` はこれまで成功していたが失敗するようになる（#1164）
 - **WebUI のホバー説明が `merge_by_source` を「同一 source のアイテムをマージする」と誤案内し、`unit` の 3 単位を欠いていたのを修正**: 再インポート 3 ポリシーは ID 衝突時のエラー・上書き・保持の条件を示し、`unit` は `year` / `month` / `day` / `hour` / `minute` / `second` を列挙する（#1160）

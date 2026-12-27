@@ -256,6 +256,9 @@ pub struct LaneDecl {
     /// バージョン管理下で長期運用する `.tdsl` では、色の非決定性が
     /// そのまま図の非決定性になる（#747）。
     pub color: Option<String>,
+    /// 宣言のソース上の位置。`group` 内の lane は文単位の [`Spanned`] を
+    /// 持たないため、診断が各 lane の行を指せるようここに保持する（#1166）。
+    pub span: Span,
 }
 
 /// `group "名前" { lane ... }` 宣言のAST表現。
