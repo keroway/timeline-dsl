@@ -347,7 +347,7 @@ pub(crate) fn parse_csv_items(path: &std::path::Path) -> Result<Vec<ImportedCsvI
             }
             tdsl_parser::parse_time_literal(raw).map_err(|e| {
                 format!(
-                    "CSV row {row_no}: {field} must be YYYY-MM-DDTHH:MM, YYYY-MM-DD, YYYY-MM, or YYYY (got `{raw}`): {e}"
+                    "CSV row {row_no}: {field} must be YYYY-MM-DDTHH:MM[:SS][Z|±HH:MM], YYYY-MM-DD, YYYY-MM, or YYYY (got `{raw}`): {e}"
                 )
             })
         };
@@ -755,6 +755,23 @@ kingdom,span,now,2030,,Broken,,span:broken\n",
         std::fs::remove_file(path).ok();
         assert!(
             err.contains("start must be YYYY-MM-DDTHH:MM"),
+            "unexpected error: {err}"
+        );
+    }
+
+    #[test]
+    fn parse_csv_items_time_error_lists_second_and_offset_formats() {
+        // #1170: 診断が受理する形式（秒・Z・数値オフセット）を除外しないこと。
+        let path = write_temp_csv(
+            "lane,type,start,end,time,label,tags,id\n\
+a,event,,,2024-01-01T10:00+9:00,foo,,\n",
+        );
+        let err = parse_csv_items(&path).unwrap_err();
+        std::fs::remove_file(path).ok();
+        assert!(
+            err.starts_with(
+                "CSV row 2: time must be YYYY-MM-DDTHH:MM[:SS][Z|±HH:MM], YYYY-MM-DD, YYYY-MM, or YYYY (got `2024-01-01T10:00+9:00`): "
+            ),
             "unexpected error: {err}"
         );
     }

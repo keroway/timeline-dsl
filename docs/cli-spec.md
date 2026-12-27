@@ -653,10 +653,13 @@ CSV writer/reader が自動でクォート/デコードする）に任せたプ�
 
 ### 時刻リテラル
 
-`start` / `end` / `time` 列は、年・月・日・時分精度を判別パースします。`.tdsl` 本文と同じ表記が利用できます。
+`start` / `end` / `time` 列は、年・月・日・時分・秒精度と UTC オフセットを判別パースします。`.tdsl` 本文と同じ表記が利用できます。
 
 | 表記 | 例 | 精度 |
 |---|---|---|
+| `YYYY-MM-DDTHH:MM:SS` | `1969-07-20T20:17:40` | 秒 |
+| `YYYY-MM-DDTHH:MM:SS(Z\|±HH:MM)` | `1969-07-20T20:17:40Z` | 秒（UTC オフセット付き） |
+| `YYYY-MM-DDTHH:MM(Z\|±HH:MM)` | `2024-01-01T10:00+09:00` | 分（UTC オフセット付き） |
 | `YYYY-MM-DDTHH:MM` | `1969-07-20T20:17` | 分 |
 | `YYYY-MM-DD` | `1969-07-20` | 日 |
 | `YYYY-MM` | `1939-09` | 月 |
@@ -664,7 +667,8 @@ CSV writer/reader が自動でクォート/デコードする）に任せたプ�
 
 - 紀元前の月日・時分精度も許可する（例: `-0206-01`, `-0206-01-15`）。
 - 月の範囲は 1〜12、日の範囲は 1〜31（カレンダー妥当性の細かな検証は lowering 側で行う）。
-- 不正フォーマット時は CSV 行番号付きで「`time must be YYYY-MM-DDTHH:MM, YYYY-MM-DD, YYYY-MM, or YYYY (got`2020-13-01`): ...`」のように原因が表示される。
+- UTC オフセットは `Z` または `±HH:MM`（`-14:00`〜`+14:00`）。IANA タイムゾーン名は指定できない。
+- 不正フォーマット時は CSV 行番号付きで「`time must be YYYY-MM-DDTHH:MM[:SS][Z|±HH:MM], YYYY-MM-DD, YYYY-MM, or YYYY (got`2020-13-01`): ...`」のように原因が表示される。
 - `span` / `event_range` の `end` 列は継続中を表す文字列 `now` を受理する（#898）。
   `.tdsl` 文法の `open_ended_time_value`（`now` は end 位置専用、#550）と対称で、
   `end_open: true` として組み立てられる。`start` 列や `event` の `time` 列では
@@ -793,7 +797,7 @@ tdsl export-csv [OPTIONS] <FILE>
 | `link` | 参照 URL（block_option `link`）。空欄可。`import-csv` で往復保持（#902） |
 | `color` | アイテム個別色（block_option `color`）。空欄可。`import-csv` で往復保持（#902） |
 
-時刻は `YYYY` / `YYYY-MM` / `YYYY-MM-DD` / `YYYY-MM-DDTHH:MM` で出力されます（紀元前の月日・時分精度も保持し、`import-csv` と整合）。
+時刻は `YYYY` / `YYYY-MM` / `YYYY-MM-DD` / `YYYY-MM-DDTHH:MM` / `YYYY-MM-DDTHH:MM:SS` で出力され、UTC オフセットを持つ時分・秒精度の値には `Z`（オフセット 0）または `±HH:MM` が付きます（紀元前の月日・時分・秒精度も保持し、`import-csv` と整合）。
 `span` / `event_range` が継続中（`end_open: true`）の場合、`end` 列には確定した終了年ではなく文字列
 `now` が出力されます（#898）。`import-csv` はこの `now` を明示的に受理して `end_open: true` として
 組み立て直すため、`export-csv` → `import-csv` → `build` の往復で継続中の状態が保持されます。
