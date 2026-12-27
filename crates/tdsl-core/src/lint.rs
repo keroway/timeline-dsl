@@ -216,23 +216,18 @@ fn lint_unused_lanes(
     // `collect_lane_ids` と同じ規則で揃えること）。
     let mut auto = 0usize;
     for stmt in &file.statements {
-        let line = line_from_offset(line_offsets, stmt.span.start);
-        match &stmt.node {
-            Statement::Lane(lane) => {
-                let id = resolve_lane_id(lane, &mut auto);
-                if !referenced.contains(&id) {
-                    issues.push(unused_lane_issue(&id, line));
-                }
+        let lanes = match &stmt.node {
+            Statement::Lane(lane) => std::slice::from_ref(lane),
+            Statement::Group(group) => group.lanes.as_slice(),
+            _ => continue,
+        };
+        for lane in lanes {
+            let id = resolve_lane_id(lane, &mut auto);
+            if !referenced.contains(&id) {
+                // 行は group の文ではなく各 lane の宣言位置から求める（#1166）。
+                let line = line_from_offset(line_offsets, lane.span.start);
+                issues.push(unused_lane_issue(&id, line));
             }
-            Statement::Group(group) => {
-                for lane in &group.lanes {
-                    let id = resolve_lane_id(lane, &mut auto);
-                    if !referenced.contains(&id) {
-                        issues.push(unused_lane_issue(&id, line));
-                    }
-                }
-            }
-            _ => {}
         }
     }
 }
@@ -666,6 +661,28 @@ span ga 2001..2002 "S" { id "s1"; };
         let found: Vec<&LintIssue> = issues.iter().filter(|i| i.code == "unused_lane").collect();
         assert_eq!(found.len(), 1, "got: {issues:?}");
         assert!(found[0].message.contains("gb"), "got: {found:?}");
+    }
+
+    /// 行番号は group の開始行ではなく各 lane の宣言行（#1166）。
+    #[test]
+    fn lint_unused_lane_in_group_reports_each_lane_declaration_line() {
+        let src = "timeline \"T\" { unit year; range 2000..2030; }\n\
+                   group \"G\" {\n\
+                   lane \"A\" as a {}\n\
+                   lane \"B\" as b {}\n\
+                   }\n";
+        let unused_lines = |src: &str| -> Vec<usize> {
+            let file = tdsl_parser::parse(src).unwrap();
+            lint_issues(&file, src)
+                .iter()
+                .filter(|i| i.code == "unused_lane")
+                .map(|i| i.line)
+                .collect()
+        };
+        assert_eq!(unused_lines(src), [3, 4]);
+
+        let with_event = format!("{src}event a 2020 \"Test\" {{ id \"e\"; }};\n");
+        assert_eq!(unused_lines(&with_event), [4]);
     }
 
     /// 全 lane が使われていれば何も出さない。

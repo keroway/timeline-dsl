@@ -157,6 +157,7 @@ fn build_timeline(pair: Pair<'_, Rule>) -> Result<TimelineBlock> {
 // ─── Lane ───────────────────────────────────────────────────
 
 fn build_lane(pair: Pair<'_, Rule>) -> Result<LaneDecl> {
+    let span = pair_span(&pair);
     let mut inner = pair.into_inner();
     let label = extract_string_literal(&inner.next().unwrap());
 
@@ -166,6 +167,7 @@ fn build_lane(pair: Pair<'_, Rule>) -> Result<LaneDecl> {
         kind: None,
         order: None,
         color: None,
+        span,
     };
 
     let mut seen = Vec::new();
