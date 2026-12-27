@@ -298,13 +298,13 @@ fn lint_item_common(
     let mut tag_seen = std::collections::HashSet::new();
     let mut has_empty_tag = false;
     let mut has_duplicate_tag = false;
+    // 空判定だけ trim 後。重複判定は元の文字列（color_map の照合は前後空白を区別する, #1165）
     for tag in &props.tags {
-        let normalized = tag.trim();
-        if normalized.is_empty() {
+        if tag.trim().is_empty() {
             has_empty_tag = true;
             continue;
         }
-        if !tag_seen.insert(normalized.to_string()) {
+        if !tag_seen.insert(tag.as_str()) {
             has_duplicate_tag = true;
         }
     }
@@ -540,12 +540,11 @@ fn fix_tags(tags: &mut Vec<String>) -> usize {
     let mut seen = std::collections::HashSet::new();
     let mut out = Vec::new();
     for tag in tags.iter() {
-        let normalized = tag.trim();
-        if normalized.is_empty() {
+        if tag.trim().is_empty() {
             continue;
         }
-        if seen.insert(normalized.to_string()) {
-            out.push(normalized.to_string());
+        if seen.insert(tag.clone()) {
+            out.push(tag.clone());
         }
     }
     if *tags != out {
@@ -1171,6 +1170,37 @@ span a 10..20 "S" { tags ["x", "x", "y"]; };
         for stmt in &file.statements {
             if let Statement::Span(s) = &stmt.node {
                 assert_eq!(s.props.tags, vec!["x".to_string(), "y".to_string()]);
+            }
+        }
+    }
+
+    #[test]
+    fn lint_keeps_tags_that_differ_only_in_surrounding_spaces() {
+        use tdsl_parser::ast::Statement;
+
+        for tags in [vec![" padded ", "padded"], vec![" padded "]] {
+            let list = tags
+                .iter()
+                .map(|t| format!("\"{t}\""))
+                .collect::<Vec<_>>()
+                .join(", ");
+            let src = format!(
+                "timeline \"T\" {{ unit year; range 0..100; }}\n\
+                 lane \"A\" as a {{ kind custom; }}\n\
+                 event a 10 \"E\" {{ tags [{list}]; id \"e\"; }};\n"
+            );
+            let mut file = tdsl_parser::parse(&src).unwrap();
+            let issues = lint_issues(&file, &src);
+            assert!(
+                !issues.iter().any(|i| i.code == "invalid_tags"),
+                "unexpected invalid_tags: {issues:?}"
+            );
+
+            assert_eq!(apply_lint_fixes(&mut file), 0);
+            for stmt in &file.statements {
+                if let Statement::Event(e) = &stmt.node {
+                    assert_eq!(e.props.tags, tags);
+                }
             }
         }
     }
