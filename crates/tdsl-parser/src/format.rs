@@ -48,12 +48,15 @@ pub fn format_file(file: &File) -> String {
         // この文より前に出現する未消費コメントを振り分ける。
         // own_line=true → この文の leading、own_line=false → 直前文の trailing。
         let mut leading: Vec<&Comment> = Vec::new();
+        // 直前文の行末が行コメントになったら、後続は連結できず独立行にする（#1176）。
+        let mut after_line_comment = false;
         while ci < comments.len() && comments[ci].span.start < stmt.span.start {
             let c = &comments[ci].node;
-            if c.own_line || i == 0 {
+            if c.own_line || i == 0 || after_line_comment {
                 leading.push(c);
             } else {
                 append_trailing(&mut out, c);
+                after_line_comment = is_line_comment(c);
             }
             ci += 1;
         }
@@ -70,10 +73,12 @@ pub fn format_file(file: &File) -> String {
 
     // 最後の文より後ろのコメント（末尾コメント）。
     let mut dangling_started = false;
+    let mut after_line_comment = false;
     while ci < comments.len() {
         let c = &comments[ci].node;
-        if !c.own_line && !dangling_started && !out.is_empty() {
+        if !c.own_line && !dangling_started && !after_line_comment && !out.is_empty() {
             append_trailing(&mut out, c);
+            after_line_comment = is_line_comment(c);
         } else {
             if !dangling_started && !file.statements.is_empty() {
                 out.push('\n');
@@ -91,6 +96,11 @@ pub fn format_file(file: &File) -> String {
 fn push_comment_line(out: &mut String, c: &Comment) {
     out.push_str(&c.text);
     out.push('\n');
+}
+
+/// `//` 形式か。行末まで続くため、同じ行の後ろには何も置けない。
+fn is_line_comment(c: &Comment) -> bool {
+    c.text.starts_with("//")
 }
 
 /// 直前に出力した行の末尾に trailing コメントを追記する。
@@ -1019,6 +1029,43 @@ lane "B" as b { kind dynasty; order 2; }
         let src = "// just a comment\n";
         let out = fmt(src);
         assert_eq!(out, "// just a comment\n");
+    }
+
+    /// 行コメントの後ろに別のコメントを連結しない（#1176）。
+    #[test]
+    fn format_does_not_join_comments_after_line_comment() {
+        let cases = [
+            // issue の再現入力（末尾コメント）
+            (
+                "timeline \"f\" {\n title \"f\"; // first\n unit year; /* second\n   continued */\n range 0..100;\n}\n",
+                ["// first", "/* second\n   continued */"],
+            ),
+            // 次の文がある場合（leading 経路）
+            (
+                "lane \"A\" as a {\n kind dynasty; // first\n order 1; /* second\n continued */\n}\nlane \"B\" {}\n",
+                ["// first", "/* second\n continued */"],
+            ),
+            // 行コメントが 2 件続く場合
+            (
+                "lane \"A\" as a {\n kind dynasty; // first\n order 1; // second\n}\n",
+                ["// first", "// second"],
+            ),
+            (
+                "lane \"A\" as a {\n kind dynasty; // first\n order 1; // second\n}\nlane \"B\" {}\n",
+                ["// first", "// second"],
+            ),
+        ];
+        for (src, comments) in cases {
+            let once = fmt(src);
+            let reparsed = parse(&once).unwrap_or_else(|e| panic!("reparse: {e}\n{once}"));
+            let texts: Vec<&str> = reparsed
+                .comments
+                .iter()
+                .map(|c| c.node.text.as_str())
+                .collect();
+            assert_eq!(texts, comments, "comments lost or merged: {once}");
+            assert_eq!(fmt(&once), once, "must be idempotent");
+        }
     }
 
     #[test]
