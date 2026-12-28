@@ -352,7 +352,7 @@ In offline mode, no data is imported via `import` / `map` blocks, so Wikidata-so
 
 ### 6. How do I reset the cache?
 
-The Wikidata fetch cache is stored under `~/.cache/tdsl/`. Use the `tdsl cache` command to manage it:
+The Wikidata fetch cache is stored in `tdsl/` under the OS cache directory (macOS: `~/Library/Caches/tdsl/`, Linux: `~/.cache/tdsl/`, Windows: `%LOCALAPPDATA%\tdsl\`). `tdsl cache status` shows the actual location. Use the `tdsl cache` command to manage it:
 
 ```bash
 # Show cache status

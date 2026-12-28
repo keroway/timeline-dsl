@@ -942,7 +942,9 @@ tdsl fmt examples/china_dynasties.tdsl --check
 
 ## `cache`
 
-Wikidata 取得結果のローカルキャッシュ（`~/.cache/tdsl/`）を管理します。サブコマンド `status` または `clear` を指定します。
+Wikidata 取得結果のローカルキャッシュを管理します。サブコマンド `status` または `clear` を指定します。
+
+保存先は OS 標準のキャッシュ領域内の `tdsl/` です（macOS: `~/Library/Caches/tdsl/`、Linux: `~/.cache/tdsl/`、Windows: `%LOCALAPPDATA%\tdsl\`）。実際の場所は `tdsl cache status` で確認できます。
 
 キャッシュファイルが壊れている（読めない・JSON として不正）場合、取得時に stderr へ
 `tdsl cache: 破損キャッシュを再取得します <path>: <理由>` を出し、API から再取得して
@@ -1065,7 +1067,7 @@ source ~/.zshrc
 `build`, `merge`, `render`, `scaffold`, `fetch`, `search`, `inspect`, `resolve` は Wikidata API を呼び出す可能性があります。
 
 - **レート制限**: Wikidata API にはレート制限があります。大量フェッチが必要な場合は `--offline` で開発し、最終確認時にオンラインビルドを実施してください。
-- **キャッシュ**: 取得結果はデフォルトで `~/.cache/tdsl/` に 24 時間キャッシュされます。`--no-cache` で強制リフレッシュ、`--cache-ttl 0` でキャッシュを無効化できます。
+- **キャッシュ**: 取得結果はデフォルトで OS 標準のキャッシュ領域内の `tdsl/`（場所は [`cache`](#cache) を参照）に 24 時間キャッシュされます。`--no-cache` で強制リフレッシュ、`--cache-ttl 0` でキャッシュを無効化できます。
 - **タイムアウト**: ネットワーク環境が遅い場合は `--wikidata-timeout` を増やしてください（例: `--wikidata-timeout 60`）。
 
 ---

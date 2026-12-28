@@ -373,7 +373,7 @@ tdsl render my_timeline.tdsl --offline --output out.html
 
 ### 6. キャッシュをリセットするには？
 
-Wikidata 取得キャッシュは `~/.cache/tdsl/` に保存されています。`tdsl cache` コマンドで管理できます。
+Wikidata 取得キャッシュは OS 標準のキャッシュ領域内の `tdsl/` に保存されています（macOS: `~/Library/Caches/tdsl/`、Linux: `~/.cache/tdsl/`、Windows: `%LOCALAPPDATA%\tdsl\`）。実際の場所は `tdsl cache status` で確認でき、`tdsl cache` コマンドで管理できます。
 
 ```bash
 # キャッシュの状態を確認

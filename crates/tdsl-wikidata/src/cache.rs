@@ -41,7 +41,7 @@ enum CacheRead {
 /// `WikidataClient` をラップしてローカルファイルキャッシュを追加するデコレータ。
 ///
 /// `get_entity` および `get_entity_by_sitelink` の結果を
-/// `~/.cache/tdsl/` 以下の JSON ファイルにキャッシュする。
+/// [`default_cache_dir`] 以下の JSON ファイルにキャッシュする（場所は OS ごとに異なる）。
 /// `search_entities` および `sparql_query` はキャッシュしない（動的な結果のため）。
 pub struct CachedWikidataClient<C> {
     inner: C,

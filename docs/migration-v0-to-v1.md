@@ -48,7 +48,7 @@ apply dynasty_span to dynasties {
 
 ### Wikidataキャッシュ
 
-Wikidata から取得したデータが `~/.cache/tdsl/` にキャッシュされます。
+Wikidata から取得したデータは OS 標準のキャッシュ領域内の `tdsl/` にキャッシュされます（macOS: `~/Library/Caches/tdsl/`、Linux: `~/.cache/tdsl/`、Windows: `%LOCALAPPDATA%\tdsl\`）。実際の場所は `tdsl cache status` で確認できます。
 デフォルトの TTL は 24 時間です。
 
 ```bash

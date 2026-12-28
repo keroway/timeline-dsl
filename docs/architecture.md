@@ -97,7 +97,7 @@ flowchart LR
     caller["tdsl-core<br/>Pass 3"] --> client["dyn WikidataClient"]
     client --> cached["CachedWikidataClient<br/>(decorator)"]
     cached -->|"miss"| http["HttpWikidataClient"]
-    cached -->|"hit"| fs[("~/.cache/tdsl/*.json")]
+    cached -->|"hit"| fs[("OS のキャッシュ領域/tdsl/*.json")]
     http -.-> wd[("wikidata.org")]
     cached -. "TTL 24h<br/>no_cache フラグ" .-> fs
 ```
