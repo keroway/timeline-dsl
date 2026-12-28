@@ -231,7 +231,8 @@ pub fn compute_diagnostics(source: &str) -> Vec<Diagnostic> {
 ///
 /// これらのブロックは Wikidata の解決（ネットワーク）が前提のため、offline の LSP 診断では
 /// アイテムが生成・検証されない。利用者がその差異に気付けるよう、各ブロック位置に
-/// `Information` 診断を付与する（完全な検証は `tdsl build` / `tdsl check` を案内）。
+/// `Information` 診断を付与する（生成項目の確認には `--offline` なしの `tdsl build` を案内。
+/// `tdsl check` は静的解析のみで、これらのブロックを解決しない）。
 ///
 /// `error_spans` に含まれるブロック（= 静的参照エラーを既に報告済み）は除外する。
 fn unresolved_block_notices(
@@ -257,7 +258,7 @@ fn unresolved_block_notices(
                 message: format!(
                     "`{kind}` block is not resolved by offline LSP diagnostics (Wikidata fetch \
                      required); generated items are not shown or validated here. Run `tdsl build` \
-                     / `tdsl check` for full validation."
+                     (without `--offline`) to verify the generated items."
                 ),
                 source: Some("tdsl".to_string()),
                 ..Default::default()
@@ -330,6 +331,14 @@ map wd.han_dynasty to span {
         assert!(
             infos.iter().all(|d| d.message.contains("offline")),
             "通知メッセージは offline の旨を含むべき"
+        );
+        // `tdsl check` は静的解析のみで生成項目を検証しないため、案内しない（#1202）
+        assert!(
+            infos
+                .iter()
+                .all(|d| d.message.contains("`tdsl build` (without `--offline`)")
+                    && !d.message.contains("tdsl check")),
+            "生成項目の確認手段は --offline なしの tdsl build のみ。実際: {infos:#?}"
         );
         // import ブロックは 4 行目（0-based: 3）に始まる
         assert!(

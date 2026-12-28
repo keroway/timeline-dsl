@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **LSP の「offline では未解決」通知と仕様書が、静的解析しか行わない `tdsl check` を完全な検証手段として案内していたのを修正**: 生成項目の確認には `--offline` を付けずに `tdsl build` を実行するよう案内する。診断の内容以外の動作は変わらない（#1202）
 - **`render --help` が `--png-scale` は `--dpi` を上書きすると案内していたのを修正**: 両者は併用するとエラーになるため、どちらのヘルプにも併用不可と記載する。動作は変わらない（#1197）
 - **ドキュメントが `scaffold` / `fetch` / `search` / `inspect` / `resolve` もキャッシュし、`fetch` / `inspect` が説明文を表示すると案内していたのを修正**: キャッシュするコマンド（`build` / `merge` / `render` / `export-csv`）としないコマンドを分けて記載し、`fetch` / `inspect` の「説明」の記述を削った。コマンドの動作は変わらない（#1194）
 - **`search --limit` の範囲外の値が黙って 1〜50 に丸められていたのを修正**: 検索前にエラーで終了し、許容範囲を表示する。**挙動変更**: `--limit 0` や `--limit 51` 以上はこれまで成功していたが失敗するようになる（#1193）
