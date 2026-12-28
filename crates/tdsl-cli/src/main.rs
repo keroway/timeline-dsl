@@ -209,11 +209,11 @@ enum Commands {
         #[arg(long)]
         custom_css: Option<PathBuf>,
 
-        /// Output DPI for PNG format (default 96). Scales pixel dimensions as dpi/96. Only applied with --format png.
+        /// Output DPI for PNG format (default 96). Scales pixel dimensions as dpi/96. Cannot be used with --png-scale. Only applied with --format png.
         #[arg(long, conflicts_with = "png_scale")]
         dpi: Option<u32>,
 
-        /// Fixed pixel scale multiplier for PNG format (e.g. 2.0 doubles dimensions). Overrides --dpi. Only applied with --format png.
+        /// Fixed pixel scale multiplier for PNG format (e.g. 2.0 doubles dimensions). Cannot be used with --dpi. Only applied with --format png.
         #[arg(long, conflicts_with = "dpi")]
         png_scale: Option<f64>,
 

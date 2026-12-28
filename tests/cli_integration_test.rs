@@ -1995,6 +1995,39 @@ fn search_limit_is_validated_before_searching() {
     }
 }
 
+/// #1197: the help must describe --dpi and --png-scale as exclusive, as they behave.
+#[test]
+fn render_dpi_and_png_scale_are_documented_and_enforced_as_exclusive() {
+    let help = tdsl_bin()
+        .args(["render", "--help"])
+        .output()
+        .expect("failed to run tdsl render --help");
+    assert!(help.status.success());
+    let help = String::from_utf8_lossy(&help.stdout);
+    // clap may wrap help lines, so compare with whitespace collapsed.
+    let help = help.split_whitespace().collect::<Vec<_>>().join(" ");
+    for phrase in [
+        "Cannot be used with --png-scale",
+        "Cannot be used with --dpi",
+    ] {
+        assert!(help.contains(phrase), "missing {phrase:?}: {help}");
+    }
+
+    let output = unique_temp("dpi_and_png_scale.png");
+    let out = tdsl_bin()
+        .arg("render")
+        .arg(repo_path("examples/china_dynasties.tdsl"))
+        .args(["--format", "png", "--dpi", "300", "--png-scale", "2"])
+        .arg("--output")
+        .arg(&output)
+        .output()
+        .expect("failed to run tdsl render");
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(!out.status.success());
+    assert!(stderr.contains("cannot be used with"), "stderr: {stderr}");
+    assert!(!output.exists(), "must not write an output file");
+}
+
 #[test]
 fn render_watch_rejects_invalid_png_options() {
     let example = repo_path("examples/china_dynasties.tdsl");
