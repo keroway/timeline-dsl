@@ -127,7 +127,7 @@ tdsl render examples/china_dynasties.tdsl --orientation vertical --output china_
 tdsl render examples/china_dynasties.tdsl --grid decade --output china_grid.html
 
 # レーンの group が連続する区間に背景帯を描画
-tdsl render examples/china_dynasties.tdsl --layout-style group-bands --output china_bands.html
+tdsl render examples/grouped_dynasties.tdsl --layout-style group-bands --output china_bands.html
 
 # Gantt スタイル（月グリッド強調 + 期間ラベル常時表示、プロジェクト管理向け）
 tdsl render examples/china_dynasties.tdsl --layout-style gantt --output china_gantt.html

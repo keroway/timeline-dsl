@@ -551,7 +551,7 @@ tdsl render examples/china_dynasties.tdsl --format svg --grid decade --output ch
 tdsl render examples/world_wars.tdsl --grid year --output wars_grid.html
 
 # レーン group 単位の背景帯付きで HTML に出力
-tdsl render examples/china_dynasties.tdsl --layout-style group-bands --output china_bands.html
+tdsl render examples/grouped_dynasties.tdsl --layout-style group-bands --output china_bands.html
 
 # Gantt スタイル（月グリッド強調 + 期間ラベル常時表示）で HTML に出力
 tdsl render examples/china_dynasties.tdsl --layout-style gantt --output china_gantt.html
