@@ -251,7 +251,7 @@ tdsl ast examples/china_with_import.tdsl | less
 
 ## `fetch`
 
-Wikidata エンティティ（QID 指定）のラベル・説明・プロパティを取得して表示します。`import` ブロックを書く前に、対象エンティティのデータ確認に使います。
+Wikidata エンティティ（QID 指定）を取得し、ラベル、年表向けの主なプロパティ（P569 / P570 / P571 / P576 / P580 / P582）、statement の総数を表示します。`import` ブロックを書く前に、対象エンティティのデータ確認に使います。エンティティの説明文は表示しません（説明文は [`search`](#search) で確認できます）。
 
 ```
 tdsl fetch [OPTIONS] <QID>
@@ -1064,10 +1064,11 @@ source ~/.zshrc
 
 ## Wikidata 連携コマンドの注意事項
 
-`build`, `merge`, `render`, `scaffold`, `fetch`, `search`, `inspect`, `resolve` は Wikidata API を呼び出す可能性があります。
+`build`, `merge`, `render`, `export-csv`, `scaffold`, `fetch`, `search`, `inspect`, `resolve` は Wikidata API を呼び出す可能性があります。
 
 - **レート制限**: Wikidata API にはレート制限があります。大量フェッチが必要な場合は `--offline` で開発し、最終確認時にオンラインビルドを実施してください。
-- **キャッシュ**: 取得結果はデフォルトで OS 標準のキャッシュ領域内の `tdsl/`（場所は [`cache`](#cache) を参照）に 24 時間キャッシュされます。`--no-cache` で強制リフレッシュ、`--cache-ttl 0` でキャッシュを無効化できます。
+- **キャッシュするコマンド**: `build`, `merge`, `render`, `export-csv`（入力が `.tdsl` の場合）は、取得したエンティティをデフォルトで OS 標準のキャッシュ領域内の `tdsl/`（場所は [`cache`](#cache) を参照）に 24 時間キャッシュします。`--no-cache` で強制リフレッシュ、`--cache-ttl 0` でキャッシュを無効化できます。`query "SPARQL"` の検索結果はキャッシュしません。
+- **キャッシュしないコマンド**: `scaffold`, `fetch`, `search`, `inspect`, `resolve` はキャッシュを読み書きせず、実行のたびに API を呼び出します。`--no-cache` / `--cache-ttl` オプションはありません。
 - **タイムアウト**: ネットワーク環境が遅い場合は `--wikidata-timeout` を増やしてください（例: `--wikidata-timeout 60`）。
 
 ---

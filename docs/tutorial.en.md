@@ -189,7 +189,7 @@ tdsl inspect Q7209 --lang en,ja
 
 The output includes:
 
-- Basic entity information (label and description)
+- Basic entity information (QID and labels)
 - A list of properties that can be used in a timeline (P571 inception, P576 dissolved, P569 date of birth, etc.)
 - A diagnostic result for timeline suitability
 
