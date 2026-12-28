@@ -124,7 +124,12 @@ enum Commands {
         lang: String,
 
         /// Max number of results (1..50)
-        #[arg(short = 'n', long, default_value_t = 10)]
+        #[arg(
+            short = 'n',
+            long,
+            default_value_t = 10,
+            value_parser = clap::builder::RangedU64ValueParser::<usize>::new().range(1..=50)
+        )]
         limit: usize,
 
         /// Output as JSON
