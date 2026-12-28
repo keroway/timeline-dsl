@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **ドキュメントが `scaffold` / `fetch` / `search` / `inspect` / `resolve` もキャッシュし、`fetch` / `inspect` が説明文を表示すると案内していたのを修正**: キャッシュするコマンド（`build` / `merge` / `render` / `export-csv`）としないコマンドを分けて記載し、`fetch` / `inspect` の「説明」の記述を削った。コマンドの動作は変わらない（#1194）
 - **`search --limit` の範囲外の値が黙って 1〜50 に丸められていたのを修正**: 検索前にエラーで終了し、許容範囲を表示する。**挙動変更**: `--limit 0` や `--limit 51` 以上はこれまで成功していたが失敗するようになる（#1193）
 - **`scaffold wikidata` の出力が未知の lane kind `entity` を使い、`check` で W204 警告になっていたのを修正**: `by-kind` の「組織・王朝」lane と、`per-entity` の人物以外の lane は `kind custom` で出力する（#1187）
 - **WebUI と VS Code で `field_priority` の `manual` / `merge` と `filter` の `null` が強調表示されなかったのを修正**: 共通キーワード一覧に 3 語を追加した。LSP のキーワード補完にも出る。`grammar.pest` の英字キーワードが一覧から漏れるとテストが失敗する（#1184）
