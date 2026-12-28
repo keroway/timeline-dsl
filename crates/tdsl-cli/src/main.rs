@@ -429,7 +429,7 @@ enum Commands {
         format: LintOutputFormat,
     },
 
-    /// Manage the local Wikidata cache (~/.cache/tdsl/)
+    /// Manage the local Wikidata cache (location is OS-specific; see `tdsl cache status`)
     Cache {
         #[command(subcommand)]
         action: CacheAction,
