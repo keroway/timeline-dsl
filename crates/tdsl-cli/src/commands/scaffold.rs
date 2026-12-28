@@ -274,7 +274,7 @@ fn collect_lanes(
             LaneDef {
                 alias: "entities".to_string(),
                 label: "組織・王朝".to_string(),
-                kind: "entity".to_string(),
+                kind: "custom".to_string(),
                 order: 20,
             },
         ],
@@ -287,7 +287,7 @@ fn collect_lanes(
                 kind: if is_person_entity(&row.entity) {
                     "person".to_string()
                 } else {
-                    "entity".to_string()
+                    "custom".to_string()
                 },
                 order: ((i as i64) + 1) * 10,
             })
@@ -583,6 +583,41 @@ mod tests {
             ScaffoldLaneMode::Single,
             "項目",
         )
+    }
+
+    /// 生成した lane 宣言が未知の kind（W204）にならないこと（#1187）。
+    #[test]
+    fn scaffold_lanes_use_known_kinds_in_all_lane_modes() {
+        let person = entity_with_time("P569", "+1868-01-01T00:00:00Z", 9);
+        let mut other = entity_with_time("P571", "+1868-01-01T00:00:00Z", 9);
+        other.id = "Q2".to_string();
+        let entities = [person, other];
+
+        for lane_mode in [
+            ScaffoldLaneMode::Single,
+            ScaffoldLaneMode::ByKind,
+            ScaffoldLaneMode::PerEntity,
+        ] {
+            let doc = render_scaffold_tdsl(
+                "t",
+                &["en".to_string()],
+                &entities,
+                ScaffoldTargetType::Auto,
+                lane_mode,
+                "項目",
+            )
+            .unwrap();
+            // lane 宣言の検査が目的なので、import を解決しない静的 lowering でよい。
+            let file = tdsl_parser::parse(&doc).unwrap();
+            let ir = tdsl_core::lower::lower_static(&file).unwrap();
+            assert!(!ir.lanes.is_empty(), "{doc}");
+            let unknown: Vec<_> = tdsl_core::validate::validate_with_spans(&ir)
+                .into_iter()
+                .filter(|d| d.code == "W204")
+                .map(|d| d.message)
+                .collect();
+            assert!(unknown.is_empty(), "{unknown:?}\n{doc}");
+        }
     }
 
     #[test]
