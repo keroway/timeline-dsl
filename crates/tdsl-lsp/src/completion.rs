@@ -27,6 +27,8 @@ pub enum CompletionContext {
     Map,
     /// `import { }` 内
     Import,
+    /// `import` 内の `policy field_priority { }` 内
+    FieldPriority,
     /// `span/event/event_range { }` 内
     ItemOptions,
     /// `apply <template> to <import> { }` 内。
@@ -90,11 +92,15 @@ pub fn detect_context(text_before_cursor: &str) -> CompletionContext {
     // 現在の深度での「文の最初のキーワード」
     let mut stmt_keyword: Vec<Option<String>> = vec![None];
 
-    for token in &tokens {
+    for (i, token) in tokens.iter().enumerate() {
         match token.as_str() {
             "{" => {
                 // 現在の文の最初のキーワードに基づいてコンテキストを決定
                 let ctx = match stmt_keyword.last().and_then(|o| o.as_deref()) {
+                    // `policy` は import 内の文なので、直前の 2 語で判定する（#1204）。
+                    _ if matches!(&tokens[..i], [.., a, b] if a == "policy" && b == "field_priority") => {
+                        CompletionContext::FieldPriority
+                    }
                     Some("timeline") | Some("color_map") => CompletionContext::Timeline,
                     Some("lane") => CompletionContext::LaneProps,
                     Some("group") => CompletionContext::GroupBody,
@@ -464,9 +470,15 @@ pub fn contextual_completions(text: &str, line: u32, character: u32) -> Vec<Comp
             });
             items
         }
+        // `field_priority` は単独では文にならず、`policy` の後ろでだけ書ける（#1204）。
         CompletionContext::Import => {
-            make_keyword_items(&["entity", "query", "policy", "field_priority"])
+            if follows_policy(&before) {
+                make_keyword_items(&["field_priority"])
+            } else {
+                make_keyword_items(&["entity", "query", "policy"])
+            }
         }
+        CompletionContext::FieldPriority => make_keyword_items(&["label", "time", "tags"]),
         // `note` / `link` / `color` は文法・IR・ハイライト（keywords.json）に
         // 揃っているのに補完だけ欠けていた（#753）。
         CompletionContext::ItemOptions => {
@@ -474,6 +486,15 @@ pub fn contextual_completions(text: &str, line: u32, character: u32) -> Vec<Comp
         }
         CompletionContext::ApplyBody => make_keyword_items(&["lane"]),
     }
+}
+
+/// カーソル位置（入力途中の語を含む）が `policy` の直後かどうか。
+fn follows_policy(before: &str) -> bool {
+    let mut tokens = tokenize(before);
+    if !before.ends_with(char::is_whitespace) {
+        tokens.pop();
+    }
+    tokens.last().is_some_and(|t| t == "policy")
 }
 
 /// キーワード文字列のスライスから `KEYWORD` kind の補完候補リストを生成する。
@@ -868,6 +889,33 @@ mod completion_context_tests {
         let text = "apply t to wd {\n  ";
         let got = labels(&complete(text));
         assert_eq!(got, vec!["lane".to_string()], "got: {got:?}");
+    }
+
+    // ─── policy field_priority（#1204）──────────────────────────────────
+
+    #[test]
+    fn field_priority_body_offers_field_names() {
+        let expected = ["label", "time", "tags"];
+        let open = "import wikidata as wd {\n  policy field_priority {\n    ";
+        assert_eq!(labels(&complete(open)), expected);
+
+        let second = format!("{open}label: merge;\n    ");
+        assert_eq!(labels(&complete(&second)), expected);
+    }
+
+    /// ブロックを閉じた直後は import 直下に戻り、`field_priority` 単独は出さない。
+    #[test]
+    fn import_body_after_field_priority_block() {
+        let text = "import wikidata as wd {\n  policy field_priority {\n  }\n  ";
+        assert_eq!(labels(&complete(text)), ["entity", "query", "policy"]);
+    }
+
+    #[test]
+    fn field_priority_is_offered_only_after_policy() {
+        for tail in ["policy ", "policy fi"] {
+            let text = format!("import wikidata as wd {{\n  {tail}");
+            assert_eq!(labels(&complete(&text)), ["field_priority"], "{tail:?}");
+        }
     }
 
     // ─── item オプションの欠落（#753）────────────────────────────────────

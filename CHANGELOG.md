@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **LSP の補完が `policy field_priority { }` の中で `import` 直下の候補を出していたのを修正**: ブロック内では `label` / `time` / `tags` を出す。`field_priority` は `import` 直下の単独の候補から外し、`policy` の後ろでだけ出す（#1204）
 - **LSP の宣言済み ID の補完が、ラベルやコメント内の `as` を別名指定と誤認していたのを修正**: `lane "A as B C" as real {}` では `B` ではなく `real` を候補に出す。lane / template / import の別名が対象（#1203）
 - **LSP の「offline では未解決」通知と仕様書が、静的解析しか行わない `tdsl check` を完全な検証手段として案内していたのを修正**: 生成項目の確認には `--offline` を付けずに `tdsl build` を実行するよう案内する。診断の内容以外の動作は変わらない（#1202）
 - **`render --help` が `--png-scale` は `--dpi` を上書きすると案内していたのを修正**: 両者は併用するとエラーになるため、どちらのヘルプにも併用不可と記載する。動作は変わらない（#1197）
