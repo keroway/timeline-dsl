@@ -1970,6 +1970,32 @@ fn render_rejects_options_not_applicable_to_format_without_writing_output() {
 }
 
 #[test]
+fn search_limit_is_validated_before_searching() {
+    // The empty query is rejected before any network access, so no case here
+    // reaches Wikidata even if the range check regresses.
+    let run = |limit: &str| {
+        let out = tdsl_bin()
+            .args(["search", "", "--limit", limit])
+            .output()
+            .expect("failed to run tdsl search");
+        assert!(!out.status.success(), "--limit {limit} must fail");
+        String::from_utf8_lossy(&out.stderr).into_owned()
+    };
+    for limit in ["0", "51"] {
+        let stderr = run(limit);
+        assert!(stderr.contains("1..=50"), "--limit {limit}: {stderr}");
+    }
+    // In range: parsing succeeds and only the empty query is reported.
+    for limit in ["1", "50"] {
+        let stderr = run(limit);
+        assert!(
+            stderr.contains("search query must not be empty"),
+            "--limit {limit}: {stderr}"
+        );
+    }
+}
+
+#[test]
 fn render_watch_rejects_invalid_png_options() {
     let example = repo_path("examples/china_dynasties.tdsl");
     // Without --output, a regression fails on "--watch requires --output"

@@ -300,7 +300,7 @@ tdsl search [OPTIONS] <QUERY>
 | オプション | 説明 | デフォルト |
 |---|---|---|
 | `-l, --lang <LANG>` | Wikidata 検索に使う言語 | `ja` |
-| `-n, --limit <LIMIT>` | 最大取得件数（1〜50） | `10` |
+| `-n, --limit <LIMIT>` | 最大取得件数（1〜50。範囲外はエラー） | `10` |
 | `--json` | JSON 形式で出力 | — |
 
 ### 実行例
