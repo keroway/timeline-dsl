@@ -26,3 +26,7 @@ allowed_tools_extra:
   - "Bash(npm --prefix editors/vscode ci)"
   - "Bash(npm --prefix editors/vscode test *)"
   - "Bash(npm --prefix editors/vscode run *)"
+
+# ci-failure-issue.yml を導入済みだが、ci_failure_issue_deployed は意図的に書かない。
+# true にすると ci-triage が候補から外れ、その前段で走る上の
+# auto_fix_transitive_dependency も動かなくなる（keroway/.github#36）。
