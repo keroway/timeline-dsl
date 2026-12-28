@@ -119,7 +119,8 @@ runs:
         ARGS=(render "$FILE" --format "$FORMAT" --output "$OUTPUT")
 
         [[ "$INPUT_OFFLINE"     == "true" ]] && ARGS+=(--offline)
-        [[ "$INPUT_INTERACTIVE" == "true" ]] && ARGS+=(--interactive)
+        # CLI は html 以外の --interactive を拒否するので、html のときだけ渡す
+        [[ "$INPUT_INTERACTIVE" == "true" && "$FORMAT" == "html" ]] && ARGS+=(--interactive)
         [[ -n "$INPUT_THEME"              ]] && ARGS+=(--theme "$INPUT_THEME")
         [[ -n "$INPUT_SCALE"              ]] && ARGS+=(--scale "$INPUT_SCALE")
 

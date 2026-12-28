@@ -1936,7 +1936,10 @@ fn render_rejects_out_of_range_numeric_options_without_writing_output() {
 #[test]
 fn render_rejects_options_not_applicable_to_format_without_writing_output() {
     let example = repo_path("examples/china_dynasties.tdsl");
-    let cases: [(&str, &[&str], &str); 9] = [
+    let cases: [(&str, &[&str], &str); 12] = [
+        ("svg", &["--interactive"], "--interactive"),
+        ("png", &["--interactive"], "--interactive"),
+        ("pdf", &["--interactive"], "--interactive"),
         ("html", &["--pdf-pagination"], "--pdf-pagination"),
         ("svg", &["--pdf-pagination"], "--pdf-pagination"),
         ("svg", &["--pdf-size", "a3"], "--pdf-size"),

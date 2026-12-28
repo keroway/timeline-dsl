@@ -130,6 +130,10 @@ fn validate_format_specific_options(opts: &RenderCliOptions<'_>) -> Result<(), S
             return Err("--png-scale is only applied with --format png".to_string());
         }
     }
+    // #1188: only render_html builds the interactive shell (script, search, legend).
+    if !matches!(opts.format, RenderFormat::Html) && opts.interactive {
+        return Err("--interactive is only applied with --format html".to_string());
+    }
     Ok(())
 }
 

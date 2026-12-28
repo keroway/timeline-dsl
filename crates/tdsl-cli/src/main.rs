@@ -212,7 +212,7 @@ enum Commands {
         #[arg(long, conflicts_with = "dpi")]
         png_scale: Option<f64>,
 
-        /// Enable interactive mode (zoom, pan, search, legend, detail panel)
+        /// Enable interactive mode (zoom, pan, search, legend, detail panel). Only applied with --format html.
         #[arg(long, default_value_t = false)]
         interactive: bool,
 

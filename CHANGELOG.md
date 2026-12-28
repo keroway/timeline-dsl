@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **`render` が、`html` 以外の `--format` で `--interactive` を指定しても対話機能なしで成功していたのを修正**: エラーで終了し、出力ファイルを作らない。composite action は `format: html` のときだけ `--interactive` を渡す。**挙動変更**: `--interactive` を `svg` / `png` / `pdf` と併用する呼び出しは失敗するようになる。`svg` の item に付いていた `data-*` 属性を CLI から出力する方法はなくなる（#1188）
 - **`scaffold wikidata` の出力が未知の lane kind `entity` を使い、`check` で W204 警告になっていたのを修正**: `by-kind` の「組織・王朝」lane と、`per-entity` の人物以外の lane は `kind custom` で出力する（#1187）
 - **WebUI と VS Code で `field_priority` の `manual` / `merge` と `filter` の `null` が強調表示されなかったのを修正**: 共通キーワード一覧に 3 語を追加した。LSP のキーワード補完にも出る。`grammar.pest` の英字キーワードが一覧から漏れるとテストが失敗する（#1184）
 - **WebUI のホバー説明が、コメントアウトした定義を読んで有効な定義を上書きしていたのを修正**: 行コメントとブロックコメントを解析対象から除く。文字列内の `//` や `/*` は保持する（#1183）
