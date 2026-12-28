@@ -1988,7 +1988,10 @@ fn search_limit_is_validated_before_searching() {
     // In range: parsing succeeds and only the empty query is reported.
     for limit in ["1", "50"] {
         let stderr = run(limit);
-        assert!(!stderr.contains("--limit"), "--limit {limit}: {stderr}");
+        assert!(
+            stderr.contains("search query must not be empty"),
+            "--limit {limit}: {stderr}"
+        );
     }
 }
 
