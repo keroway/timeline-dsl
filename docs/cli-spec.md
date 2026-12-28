@@ -463,7 +463,7 @@ tdsl render [OPTIONS] <FILE>
 | `--custom-css <CUSTOM_CSS>` | テーマ CSS の後に注入するカスタム CSS ファイルのパス | — |
 | `--dpi <DPI>` | PNG 出力の解像度（dpi/96 倍のピクセルサイズ）。`--format png` のみ有効。`--png-scale` と排他 | `96` |
 | `--png-scale <PNG_SCALE>` | PNG 出力の固定ピクセル倍率（例: `2.0` で 2 倍）。`--format png` のみ有効。`--dpi` と排他 | — |
-| `--interactive` | ズーム・パン・検索・凡例・詳細パネルを有効化 | — |
+| `--interactive` | ズーム・パン・検索・凡例・詳細パネルを有効化。`--format html` のみ有効 | — |
 | `--offline` | Wikidata フェッチをスキップ | — |
 | `--no-cache` | ローカルキャッシュをバイパス | — |
 | `--cache-ttl <CACHE_TTL>` | キャッシュ有効期限（秒） | `86400`（24h）|
@@ -487,7 +487,7 @@ tdsl render [OPTIONS] <FILE>
 
 時間軸には上限があります（issue #1135）。軸の長さ（年数 × `--scale`）が 1,000,000,000px を超える場合と、目盛り・グリッド線（month / day の補助目盛りを含む）が 1,000,000 個を超える場合はエラーになります。range を狭めるか、`--scale` を下げるか、粗い `--grid` を指定してください。
 
-出力形式に合わないオプションの指定もエラーにし、出力ファイルを作りません。`--pdf-size` / `--pdf-landscape` / `--pdf-margin` / `--pdf-title` / `--pdf-pagination` は `--format pdf` 以外、`--dpi` / `--png-scale` は `--format png` 以外でエラーになります（以前は無警告で無視され、終了コード 0 でした）。
+出力形式に合わないオプションの指定もエラーにし、出力ファイルを作りません。`--pdf-size` / `--pdf-landscape` / `--pdf-margin` / `--pdf-title` / `--pdf-pagination` は `--format pdf` 以外、`--dpi` / `--png-scale` は `--format png` 以外、`--interactive` は `--format html` 以外でエラーになります（以前は無警告で無視され、終了コード 0 でした）。
 
 ### 実行例
 
