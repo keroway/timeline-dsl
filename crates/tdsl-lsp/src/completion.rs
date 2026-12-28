@@ -281,6 +281,50 @@ fn declared_template_ids(text: &str) -> Vec<String> {
     scan_declarations(text, "template")
 }
 
+/// 文字列リテラルとコメントを空白に置き換える（改行は残す）。
+///
+/// ラベルやコメント内の `as` を別名指定と誤認しないための前処理（#1203）。
+/// 編集途中で閉じていない `"` / `/*` は行末までとみなし、後続行の宣言は残す。
+fn blank_strings_and_comments(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(c) = rest.chars().next() {
+        let line_end = || rest.find('\n').unwrap_or(rest.len());
+        let skip = if rest.starts_with("//") {
+            line_end()
+        } else if let Some(body) = rest.strip_prefix("/*") {
+            body.find("*/").map_or_else(line_end, |i| i + 4)
+        } else if c == '"' {
+            closing_quote_end(rest).unwrap_or_else(line_end)
+        } else {
+            out.push(c);
+            rest = &rest[c.len_utf8()..];
+            continue;
+        };
+        out.extend(
+            rest[..skip]
+                .chars()
+                .map(|c| if c == '\n' { '\n' } else { ' ' }),
+        );
+        rest = &rest[skip..];
+    }
+    out
+}
+
+/// `"` で始まる `s` の、閉じ `"` の直後のバイト位置。閉じていなければ `None`。
+fn closing_quote_end(s: &str) -> Option<usize> {
+    let mut escaped = false;
+    for (i, c) in s.char_indices().skip(1) {
+        match c {
+            _ if escaped => escaped = false,
+            '\\' => escaped = true,
+            '"' => return Some(i + 1),
+            _ => {}
+        }
+    }
+    None
+}
+
 /// `<keyword> ... as <ident>` の `<ident>` を行単位で集める。
 ///
 /// `as` を省略した宣言（`lane "A" { }` / `import Q7209 { }`）は ID が
@@ -288,8 +332,10 @@ fn declared_template_ids(text: &str) -> Vec<String> {
 /// 候補を出すより、確実なものだけを出す**（間違った候補は打ち間違いを誘う）。
 fn scan_declarations(text: &str, keyword: &str) -> Vec<String> {
     let mut out = Vec::new();
-    for line in text.lines() {
-        let mut parts = line.split_whitespace();
+    let code = blank_strings_and_comments(text);
+    // 1 行に複数の宣言があってもよいように、`}` と `;` でも区切る。
+    for segment in code.split(['\n', '}', ';']) {
+        let mut parts = segment.split_whitespace();
         // **先頭トークンの完全一致で判定する。** `starts_with` だと
         // `lanes are documented as invalid` のような非宣言行も拾い、
         // `invalid` を候補に出してしまう（CodeRabbit の指摘）。
@@ -300,7 +346,8 @@ fn scan_declarations(text: &str, keyword: &str) -> Vec<String> {
             if tok == "as"
                 && let Some(id) = parts.next()
             {
-                let id = id.trim_end_matches(['{', '}', ';']);
+                // `as a{` のように `{` が続く書き方では識別子部分だけを取る。
+                let id = id.split('{').next().unwrap_or_default();
                 if !id.is_empty() && !out.iter().any(|e| e == id) {
                     out.push(id.to_string());
                 }
@@ -911,6 +958,45 @@ mod completion_context_tests {
         let text = "lane \"日本\" { kind custom; }\nspan ";
         let got = labels(&complete(text));
         assert!(got.is_empty(), "推測した候補が出ている: {got:?}");
+    }
+
+    /// ラベル内の `as` は別名指定ではない（#1203）。
+    #[test]
+    fn as_inside_label_is_not_an_alias() {
+        let text = "lane \"A as B C\" as real {}\nspan ";
+        assert_eq!(labels(&complete(text)), vec!["real".to_string()]);
+
+        let no_alias = "lane \"A as B C\" {}\nspan ";
+        let got = labels(&complete(no_alias));
+        assert!(
+            got.is_empty(),
+            "別名のない宣言から候補を作っている: {got:?}"
+        );
+    }
+
+    /// コメント内の `as` や宣言は拾わない（#1203）。
+    #[test]
+    fn as_inside_comments_is_not_an_alias() {
+        let text = "lane /* as block */ \"A\" as real {} // as line\nlane \"B\" {} // as tail\n/*\nlane \"C\" as hidden {}\n*/\nspan ";
+        assert_eq!(labels(&complete(text)), vec!["real".to_string()]);
+    }
+
+    /// 1 行に複数の宣言があっても、それぞれの別名を拾う。
+    #[test]
+    fn multiple_declarations_on_one_line_are_scanned() {
+        let text = "lane \"A\" {} lane \"B\" as b{kind custom;} lane \"C\" as c {}\nspan ";
+        assert_eq!(
+            labels(&complete(text)),
+            vec!["b".to_string(), "c".to_string()]
+        );
+    }
+
+    /// 閉じていない引用符があっても、後続行の宣言は拾える（編集途中のソース）。
+    #[test]
+    fn unterminated_string_does_not_hide_later_declarations() {
+        let text = "span l 1 \"typing\nlane label\nlane x as later {}\nspan ";
+        let got = labels(&complete(text));
+        assert!(got.iter().any(|l| l == "later"), "got: {got:?}");
     }
 
     // ─── UTF-16 列の扱い（#945）──────────────────────────────────────────

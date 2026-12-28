@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **LSP の宣言済み ID の補完が、ラベルやコメント内の `as` を別名指定と誤認していたのを修正**: `lane "A as B C" as real {}` では `B` ではなく `real` を候補に出す。lane / template / import の別名が対象（#1203）
 - **LSP の「offline では未解決」通知と仕様書が、静的解析しか行わない `tdsl check` を完全な検証手段として案内していたのを修正**: 生成項目の確認には `--offline` を付けずに `tdsl build` を実行するよう案内する。診断の内容以外の動作は変わらない（#1202）
 - **`render --help` が `--png-scale` は `--dpi` を上書きすると案内していたのを修正**: 両者は併用するとエラーになるため、どちらのヘルプにも併用不可と記載する。動作は変わらない（#1197）
 - **ドキュメントが `scaffold` / `fetch` / `search` / `inspect` / `resolve` もキャッシュし、`fetch` / `inspect` が説明文を表示すると案内していたのを修正**: キャッシュするコマンド（`build` / `merge` / `render` / `export-csv`）としないコマンドを分けて記載し、`fetch` / `inspect` の「説明」の記述を削った。コマンドの動作は変わらない（#1194）
