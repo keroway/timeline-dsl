@@ -1110,7 +1110,7 @@ tdsl lsp
 > - `map <alias>.<key>` の `alias` が未宣言（`import ... as <alias>` が存在しない）→ **Error**
 > - `apply <template> to <import>` の `template` / `import` が未宣言 → **Error**
 >
-> エンティティ解決に依存するブロック（参照は正しいが Wikidata 取得が必要なもの）は黙って無視せず、各ブロック位置に **Information レベルの診断**（「offline 診断では未解決」）を表示します。生成されるアイテムの完全な検証は `tdsl build` / `tdsl check` を使用してください。
+> エンティティ解決に依存するブロック（参照は正しいが Wikidata 取得が必要なもの）は黙って無視せず、各ブロック位置に **Information レベルの診断**（「offline 診断では未解決」）を表示します。生成されるアイテムの確認には、`--offline` を付けずに `tdsl build` を実行してください（`tdsl check` は静的解析のみで、これらのブロックを解決しません）。
 
 > **フォーマットとコメントについて**: `textDocument/formatting` は `tdsl_parser::format_source` を使って全文置換 TextEdit を返します。コメント（`//` 行コメント・`/* */` ブロックコメント）は保持されますが、ブロック内部コメントは正準位置へ移動される場合があります。
 
