@@ -8,94 +8,108 @@ import {
   TransportKind,
 } from "vscode-languageclient/node";
 import { resolveTdslBinary } from "./resolveBinary.js";
+import { ResolveError, ServerManager } from "./serverManager.js";
 
 /** インストール手順を案内する URL */
 const INSTALL_URL = "https://github.com/keroway/timeline-dsl#installation";
 
-/** アクティブな LanguageClient。deactivate() で stop() するために保持する */
-let client: LanguageClient | undefined;
+/** deactivate() で停止するために保持する */
+let manager: ServerManager | undefined;
 
 export function activate(context: vscode.ExtensionContext): void {
-  // --- 1. tdsl バイナリを解決 ---
-  const configPath = vscode.workspace
-    .getConfiguration("timelineDsl")
-    .get<string>("serverPath", "");
-
-  const resolved = resolveTdslBinary(
-    configPath,
-    process.env,
-    (p) => fs.existsSync(p),
-    process.platform,
+  // client を作り直すたびに増えないよう、watcher と出力チャネルは共有する。
+  const fileEvents =
+    vscode.workspace.createFileSystemWatcher("**/*.tdsl");
+  const outputChannel = vscode.window.createOutputChannel(
+    "Timeline DSL Language Server",
+    { log: true },
   );
-
-  if ("error" in resolved) {
-    const msg =
-      resolved.error === "configMissing"
-        ? `Timeline DSL: \`timelineDsl.serverPath\` に指定されたパス "${configPath}" が見つかりません。`
-        : "Timeline DSL: \`tdsl\` バイナリが PATH 上に見つかりません。";
-
-    void vscode.window.showErrorMessage(
-      `${msg} LSP 機能が無効化されます。\n` +
-        `インストール手順: brew tap keroway/tap && brew install tdsl\n` +
-        `詳細: ${INSTALL_URL}`,
-      "インストール手順を開く",
-    ).then((selection) => {
-      if (selection === "インストール手順を開く") {
-        void vscode.env.openExternal(vscode.Uri.parse(INSTALL_URL));
-      }
-    });
-    // バイナリが解決できない場合は LanguageClient を起動しない
-    return;
-  }
-
-  // --- 2. LanguageClient を起動 ---
-  const serverOptions: ServerOptions = {
-    run: {
-      command: resolved.path,
-      args: ["lsp"],
-      transport: TransportKind.stdio,
-    },
-    debug: {
-      command: resolved.path,
-      args: ["lsp"],
-      transport: TransportKind.stdio,
-    },
-  };
+  context.subscriptions.push(fileEvents, outputChannel);
 
   const clientOptions: LanguageClientOptions = {
     documentSelector: [{ scheme: "file", language: "tdsl" }],
     synchronize: {
       // .tdsl ファイルの変更を LSP サーバに通知する
-      fileEvents: vscode.workspace.createFileSystemWatcher("**/*.tdsl"),
+      fileEvents,
     },
+    outputChannel,
   };
 
-  client = new LanguageClient(
+  const server = new ServerManager(
+    () =>
+      resolveTdslBinary(
+        configuredPath(),
+        process.env,
+        (p) => fs.existsSync(p),
+        process.platform,
+      ),
+    (binaryPath) => createClient(binaryPath, clientOptions),
+  );
+  manager = server;
+  context.subscriptions.push({ dispose: () => void server.dispose() });
+
+  // 解決に失敗してもコマンドは登録し、実行時に理由を出す（#1221）。
+  registerCommands(context, server);
+
+  const initial = server.reload();
+  if ("error" in initial) {
+    showResolveError(initial.error);
+  }
+}
+
+function configuredPath(): string {
+  return vscode.workspace
+    .getConfiguration("timelineDsl")
+    .get<string>("serverPath", "");
+}
+
+function createClient(
+  binaryPath: string,
+  clientOptions: LanguageClientOptions,
+): LanguageClient {
+  const executable = {
+    command: binaryPath,
+    args: ["lsp"],
+    transport: TransportKind.stdio,
+  };
+  const serverOptions: ServerOptions = { run: executable, debug: executable };
+  return new LanguageClient(
     "timelineDsl",
     "Timeline DSL Language Server",
     serverOptions,
     clientOptions,
   );
+}
 
-  // context.subscriptions に登録することで拡張無効化時に自動的に stop() される
-  context.subscriptions.push(client);
-  void client.start();
+function showResolveError(error: ResolveError): void {
+  const msg =
+    error === "configMissing"
+      ? `Timeline DSL: \`timelineDsl.serverPath\` に指定されたパス "${configuredPath()}" が見つかりません。`
+      : "Timeline DSL: \`tdsl\` バイナリが PATH 上に見つかりません。";
 
-  registerCommands(context, resolved.path);
+  void vscode.window
+    .showErrorMessage(
+      `${msg} LSP とプレビューは使えません。\n` +
+        `インストール手順: brew tap keroway/tap && brew install tdsl\n` +
+        `設定を直すか、インストール後に Restart Language Server を実行してください。\n` +
+        `詳細: ${INSTALL_URL}`,
+      "インストール手順を開く",
+    )
+    .then((selection) => {
+      if (selection === "インストール手順を開く") {
+        void vscode.env.openExternal(vscode.Uri.parse(INSTALL_URL));
+      }
+    });
 }
 
 /**
- * コマンドを登録する（#754）。
- *
- * **バイナリが解決できているときだけ呼ぶ。** 解決できていない場合は
- * `activate` が早期 return しており、コマンドを登録しても「押しても
- * 何も起きない」状態になるため。
+ * コマンドと、設定変更・保存の監視を登録する（#754, #1221）。
  */
 function registerCommands(
   context: vscode.ExtensionContext,
-  binaryPath: string,
+  server: ServerManager,
 ): void {
-  const preview = new PreviewController(binaryPath);
+  const preview = new PreviewController(() => server.binaryPath);
   context.subscriptions.push({ dispose: () => preview.dispose() });
 
   context.subscriptions.push(
@@ -114,22 +128,48 @@ function registerCommands(
         );
         return;
       }
+      if (server.binaryPath === undefined) {
+        void vscode.window.showErrorMessage(
+          "Timeline DSL: `tdsl` バイナリを解決できないためプレビューできません。`timelineDsl.serverPath` か PATH を確認して Restart Language Server を実行してください。",
+        );
+        return;
+      }
       await preview.open(editor.document);
     }),
   );
 
   context.subscriptions.push(
     vscode.commands.registerCommand("timelineDsl.restartServer", async () => {
-      if (!client) {
+      const result = server.reload();
+      void preview.refresh();
+      if ("error" in result) {
+        showResolveError(result.error);
+        return;
+      }
+      try {
+        await result.started;
+      } catch (error) {
         void vscode.window.showErrorMessage(
-          "Timeline DSL: Language Server が起動していません。",
+          `Timeline DSL: Language Server を起動できませんでした（${result.path}）: ${String(error)}`,
         );
         return;
       }
-      await client.restart();
       void vscode.window.showInformationMessage(
         "Timeline DSL: Language Server を再起動しました。",
       );
+    }),
+  );
+
+  context.subscriptions.push(
+    vscode.workspace.onDidChangeConfiguration((event) => {
+      if (!event.affectsConfiguration("timelineDsl.serverPath")) {
+        return;
+      }
+      const result = server.reload();
+      void preview.refresh();
+      if ("error" in result) {
+        showResolveError(result.error);
+      }
     }),
   );
 
@@ -143,5 +183,5 @@ function registerCommands(
 }
 
 export function deactivate(): Thenable<void> | undefined {
-  return client?.stop();
+  return manager?.dispose();
 }

@@ -30,7 +30,11 @@ export class PreviewController {
   private timer: NodeJS.Timeout | undefined;
   private readonly disposables: vscode.Disposable[] = [];
 
-  constructor(private readonly binaryPath: string) {}
+  /** 後から始めた描画を、先に始めた描画の結果で上書きしないための番号。 */
+  private renderSequence = 0;
+
+  /** パスは設定変更で変わるので、描画のたびに取得する（#1221）。 */
+  constructor(private readonly binaryPath: () => string | undefined) {}
 
   async open(document: vscode.TextDocument): Promise<void> {
     this.targetPath = document.uri.fsPath;
@@ -65,15 +69,24 @@ export class PreviewController {
     }, RENDER_DEBOUNCE_MS);
   }
 
-  private async refresh(): Promise<void> {
+  /** パネルを開いていれば再描画する。 */
+  async refresh(): Promise<void> {
     const panel = this.panel;
     const target = this.targetPath;
     if (!panel || !target) {
       return;
     }
-    const result = await renderSvg(this.binaryPath, target);
-    // await の間にパネルが閉じられている可能性がある。
-    if (!this.panel) {
+    const sequence = ++this.renderSequence;
+    const binaryPath = this.binaryPath();
+    if (binaryPath === undefined) {
+      panel.webview.html = buildErrorHtml(
+        "tdsl バイナリを解決できません。timelineDsl.serverPath か PATH を確認してください。",
+      );
+      return;
+    }
+    const result = await renderSvg(binaryPath, target);
+    // await の間にパネルが閉じられた・作り直された・次の描画が始まった可能性がある。
+    if (this.panel !== panel || sequence !== this.renderSequence) {
       return;
     }
     panel.webview.html = result.ok
