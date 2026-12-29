@@ -31,6 +31,7 @@ import { useHistorySnapshots } from './hooks/useHistorySnapshots'
 import { useKeyboardShortcuts } from './hooks/useKeyboardShortcuts'
 import { useOutsideClick } from './hooks/useOutsideClick'
 import { usePwaLifecycle } from './hooks/usePwaLifecycle'
+import { useRenderOptions } from './hooks/useRenderOptions'
 import { useSettings } from './hooks/useSettings'
 import { useSourcePersistence } from './hooks/useSourcePersistence'
 import { useSplitPane } from './hooks/useSplitPane'
@@ -72,25 +73,7 @@ function EditorApp({ initialSource }: { initialSource: string }) {
   const t = useMemo(() => createTranslator(settings.locale), [settings.locale])
   useDocumentMeta(settings.locale, t)
   const pwaUpdate = usePwaLifecycle(showToast, t)
-  const renderOpts = useMemo(
-    () => ({
-      orientation: settings.svgOrientation,
-      grid: settings.svgGrid,
-      theme: settings.svgTheme,
-      showEventLabels: settings.svgShowEventLabels,
-      layoutStyle: settings.svgLayoutStyle,
-      showLegend: settings.svgShowLegend,
-    }),
-    [
-      settings.svgOrientation,
-      settings.svgGrid,
-      settings.svgTheme,
-      settings.svgShowEventLabels,
-      // 依存配列に入れ忘れると、設定を変えても再レンダリングされない（#752）。
-      settings.svgLayoutStyle,
-      settings.svgShowLegend,
-    ]
-  )
+  const renderOpts = useRenderOptions(settings)
   const {
     svgContent,
     diagnostics,

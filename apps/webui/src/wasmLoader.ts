@@ -1,3 +1,5 @@
+import type { Locale } from './lib/i18n'
+
 export interface Diagnostic {
   severity: 'error' | 'warning' | 'info'
   message: string
@@ -24,6 +26,8 @@ export interface RenderOptions {
   layoutStyle?: 'timeline' | 'group-bands' | 'gantt' | 'zigzag'
   /** lane / タグの色を示す静的な凡例パネルを描画する。 */
   showLegend?: boolean
+  /** SVG の aria-label の構造プレフィックスの言語。WASM 側の既定値は en。 */
+  locale?: Locale
 }
 
 export {

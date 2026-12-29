@@ -32,6 +32,7 @@ function toJsRenderOptions(opts: RenderOptions = {}): JsRenderOptions {
   if (opts.laneHeight !== undefined) jsOpts.lane_height = opts.laneHeight
   if (opts.layoutStyle !== undefined) jsOpts.layout_style = opts.layoutStyle
   if (opts.showLegend !== undefined) jsOpts.show_legend = opts.showLegend
+  if (opts.locale !== undefined) jsOpts.locale = opts.locale
   return jsOpts
 }
 
