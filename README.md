@@ -495,7 +495,8 @@ A browser-based editor powered by WASM. Create and preview timelines without ins
 - **Export**: Download as SVG, PNG, PDF, standalone HTML, or JSON IR; copy the SVG, a PNG image, or a Markdown code block to the clipboard. SVG / PNG / PDF / HTML export and image copying require a successful preview that matches the current source and options
 - **Share link**: Copy a URL that embeds the source (up to 256 Ki encoded characters; exchange larger sources as `.tdsl` files)
 - **History**: Manual and automatic snapshots stored in the browser, with restore, rename, and delete
-- **Preview options**: Orientation, grid, SVG theme, layout style (`timeline` / `group-bands` / `gantt` / `zigzag`), legend panel, and always-on event labels
+- **Preview options**: Orientation, grid, layout style (`timeline` / `group-bands` / `gantt` / `zigzag`), legend panel, and always-on event labels
+- **HTML / PDF export theme**: `default` / `dark` / `print` / `pastel`, applied to the HTML export and PDF output only (not to the preview, SVG, or PNG)
 - **Installable PWA**: After the first load, static editing and preview work offline
 - **Template gallery**: Select examples sourced directly from `examples/*.tdsl`; network-required samples are marked as CLI-only references
 - **Tooltips**: Hover over SVG items to see item details

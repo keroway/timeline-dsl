@@ -152,6 +152,24 @@ export function SettingsModal({
               </button>
             </div>
           </div>
+          <div className="settings-section">
+            <div className="settings-label">{t('settingsSvgTheme')}</div>
+            <select
+              className="toolbar-select"
+              value={settings.svgTheme}
+              onChange={(e) =>
+                updateSetting(
+                  'svgTheme',
+                  e.target.value as Settings['svgTheme']
+                )
+              }
+            >
+              <option value="default">{t('settingsSvgThemeDefault')}</option>
+              <option value="dark">{t('settingsSvgThemeDark')}</option>
+              <option value="print">{t('settingsSvgThemePrint')}</option>
+              <option value="pastel">{t('settingsSvgThemePastel')}</option>
+            </select>
+          </div>
           <hr className="settings-divider" />
           <div className="settings-section">
             <div className="settings-label">
@@ -191,24 +209,6 @@ export function SettingsModal({
               <option value="decade">{t('settingsGridDecade')}</option>
               <option value="year">{t('settingsGridYear')}</option>
               <option value="month">{t('settingsGridMonth')}</option>
-            </select>
-          </div>
-          <div className="settings-section">
-            <div className="settings-label">{t('settingsSvgTheme')}</div>
-            <select
-              className="toolbar-select"
-              value={settings.svgTheme}
-              onChange={(e) =>
-                updateSetting(
-                  'svgTheme',
-                  e.target.value as Settings['svgTheme']
-                )
-              }
-            >
-              <option value="default">{t('settingsSvgThemeDefault')}</option>
-              <option value="dark">{t('settingsSvgThemeDark')}</option>
-              <option value="print">{t('settingsSvgThemePrint')}</option>
-              <option value="pastel">{t('settingsSvgThemePastel')}</option>
             </select>
           </div>
           <div className="settings-section">

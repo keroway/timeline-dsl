@@ -334,6 +334,18 @@ describe('i18n comment notices', () => {
   })
 })
 
+// ─── Export theme label (#1220) ───────────────────────────────────────────────
+describe('i18n export theme label', () => {
+  it('names the outputs the theme applies to', () => {
+    // The theme only reaches the HTML renderer (HTML export / PDF print).
+    for (const locale of SUPPORTED_LOCALES) {
+      const label = createTranslator(locale as Locale)('settingsSvgTheme')
+      expect(label).toContain('HTML / PDF')
+      expect(label).not.toContain('SVG')
+    }
+  })
+})
+
 // ─── Fallback ─────────────────────────────────────────────────────────────────
 describe('i18n fallback', () => {
   it('falls back to default locale for unknown locale', () => {
