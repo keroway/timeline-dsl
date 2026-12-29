@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **VS Code 拡張で `timelineDsl.serverPath` を変更しても古いバイナリが使われ続けるのを修正**: 変更時と Restart Language Server の実行時にバイナリを再解決し、language server を作り直す。プレビューも新しいパスを使う。起動時に解決できなくてもコマンドは登録し、実行時に理由を表示する（#1221）
 - **WebUI の設定「SVGテーマ」が、プレビューや SVG / PNG 出力に反映されるかのような名前だったのを修正**: 実際に反映される出力に合わせて「HTML / PDF 出力のテーマ」に改名し、SVG プレビュー設定の区画の外へ移した。出力内容は変わらない（#1220）
 - **`merge` と複数入力の `build` で lane の `order` がファイル間で混ざり、`group` が分断されていたのを修正**: 分断される場合はファイル順に並べて `order` を振り直し、警告を出す。分断されない場合の出力は変わらない（#1214）
 - **`init --range-start` / `--range-end` に負の年を空白区切りで渡すと引数エラーになっていたのを修正**: `--range-start -500` のように紀元前を指定できる（#1215）
