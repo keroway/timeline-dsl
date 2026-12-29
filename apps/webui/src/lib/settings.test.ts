@@ -129,7 +129,10 @@ describe('readSettings svgShowTable / svgLaneHeight', () => {
   )
 
   it('falls back to no table when svgShowTable is not a boolean', () => {
-    localStorage.setItem(SETTINGS_KEY, JSON.stringify({ svgShowTable: 'false' }))
+    localStorage.setItem(
+      SETTINGS_KEY,
+      JSON.stringify({ svgShowTable: 'false' })
+    )
     expect(readSettings().svgShowTable).toBe(false)
   })
 })
