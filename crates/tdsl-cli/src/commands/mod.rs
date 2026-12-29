@@ -27,11 +27,29 @@ pub(crate) mod scaffold;
 pub(crate) fn resolve_tdsl_inputs(
     paths: &[std::path::PathBuf],
 ) -> Result<Vec<std::path::PathBuf>, String> {
+    resolve_inputs(paths, false)
+}
+
+/// `check` / `lint` 用の [`resolve_tdsl_inputs`]。
+///
+/// 複数のパスが指定されたときは、存在しないパスも対象に残す。後段の読み込みで
+/// そのファイルの失敗として集計し、他の入力の処理と JSON 出力を止めないため
+/// （#1208）。単一パスの指定は従来どおりここでエラーにする。
+pub(crate) fn resolve_tdsl_report_inputs(
+    paths: &[std::path::PathBuf],
+) -> Result<Vec<std::path::PathBuf>, String> {
+    resolve_inputs(paths, paths.len() > 1)
+}
+
+fn resolve_inputs(
+    paths: &[std::path::PathBuf],
+    keep_missing: bool,
+) -> Result<Vec<std::path::PathBuf>, String> {
     let mut out = Vec::new();
     for path in paths {
         if path.is_dir() {
             collect_tdsl_files(path, &mut out)?;
-        } else if path.exists() {
+        } else if path.exists() || keep_missing {
             out.push(path.clone());
         } else {
             return Err(format!(
