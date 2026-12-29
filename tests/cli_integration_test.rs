@@ -2158,6 +2158,23 @@ fn render_watch_rejects_invalid_png_options() {
     }
 }
 
+/// `tdsl init` accepts space-separated negative (BCE) years for the range (#1215).
+#[test]
+fn init_accepts_space_separated_negative_range() {
+    let out = tdsl_bin()
+        .args(["init", "--range-start", "-500", "--range-end", "-100"])
+        .output()
+        .expect("failed to run tdsl");
+
+    assert!(
+        out.status.success(),
+        "tdsl init exited non-zero: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert!(stdout.contains("range -500..-100"), "stdout: {stdout}");
+}
+
 #[test]
 fn render_accepts_zero_left_gutter_and_top_margin() {
     let example = repo_path("examples/china_dynasties.tdsl");

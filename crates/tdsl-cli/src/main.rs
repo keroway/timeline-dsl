@@ -335,11 +335,11 @@ enum Commands {
         timeline: String,
 
         /// Range start year
-        #[arg(long, default_value_t = 0)]
+        #[arg(long, default_value_t = 0, allow_negative_numbers = true)]
         range_start: i64,
 
         /// Range end year
-        #[arg(long, default_value_t = 2000)]
+        #[arg(long, default_value_t = 2000, allow_negative_numbers = true)]
         range_end: i64,
 
         /// Comma-separated lane labels (e.g. "王朝,事件,人物")
