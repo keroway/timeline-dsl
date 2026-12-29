@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **`check` / `lint` の複数入力に存在しないパスがあると、全件を処理せず終了していたのを修正**: 欠落したパスは読み込み失敗として数え、残りを処理する。`--format json` ではそのファイルも配列に残る。単一パス指定と `fmt` の動作は変わらない（#1208）
 - **LSP の補完が `policy field_priority { }` の中で `import` 直下の候補を出していたのを修正**: ブロック内では `label` / `time` / `tags` を出す。`field_priority` は `import` 直下の単独の候補から外し、`policy` の後ろでだけ出す（#1204）
 - **LSP の宣言済み ID の補完が、ラベルやコメント内の `as` を別名指定と誤認していたのを修正**: `lane "A as B C" as real {}` では `B` ではなく `real` を候補に出す。lane / template / import の別名が対象（#1203）
 - **LSP の「offline では未解決」通知と仕様書が、静的解析しか行わない `tdsl check` を完全な検証手段として案内していたのを修正**: 生成項目の確認には `--offline` を付けずに `tdsl build` を実行するよう案内する。診断の内容以外の動作は変わらない（#1202）

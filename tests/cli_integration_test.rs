@@ -929,6 +929,58 @@ fn lint_clean_file_exits_zero() {
     );
 }
 
+/// A missing path among several inputs is reported as that file's failure; the
+/// other inputs are still processed and the JSON array is emitted (#1208).
+#[test]
+fn check_and_lint_json_report_missing_path_among_multiple_inputs() {
+    let valid = repo_path("examples/fictional_empire.tdsl");
+    let missing = repo_path("tests/fixtures/nonexistent.tdsl");
+    for (command, list_key) in [("check", "diagnostics"), ("lint", "issues")] {
+        let out = tdsl_bin()
+            .args([command, "--format", "json"])
+            .arg(&valid)
+            .arg(&missing)
+            .output()
+            .expect("failed to run tdsl");
+        assert_eq!(out.status.code(), Some(1), "{command}: exit code");
+        let report: serde_json::Value = serde_json::from_slice(&out.stdout)
+            .unwrap_or_else(|e| panic!("{command}: stdout is not JSON: {e}"));
+        let entries = report.as_array().expect("array of reports");
+        assert_eq!(entries.len(), 2, "{command}: {report}");
+        // パス順（examples/ < tests/）。
+        assert_eq!(entries[0]["file"], valid.display().to_string(), "{command}");
+        assert_eq!(entries[0]["ok"], true, "{command}: {report}");
+        assert_eq!(entries[1]["file"], missing.display().to_string());
+        assert_eq!(entries[1]["ok"], false, "{command}: {report}");
+        assert!(
+            entries[1]["error"]
+                .as_str()
+                .is_some_and(|e| e.contains("Failed to read")),
+            "{command}: {report}"
+        );
+        assert_eq!(entries[1][list_key], serde_json::json!([]), "{command}");
+    }
+}
+
+/// A single missing input keeps the previous behaviour: no JSON on stdout.
+#[test]
+fn check_and_lint_json_single_missing_path_prints_nothing() {
+    let missing = repo_path("tests/fixtures/nonexistent.tdsl");
+    for command in ["check", "lint"] {
+        let out = tdsl_bin()
+            .args([command, "--format", "json"])
+            .arg(&missing)
+            .output()
+            .expect("failed to run tdsl");
+        assert_eq!(out.status.code(), Some(1), "{command}: exit code");
+        assert!(out.stdout.is_empty(), "{command}: stdout should be empty");
+        assert!(
+            String::from_utf8_lossy(&out.stderr).contains("no such file or directory"),
+            "{command}: stderr"
+        );
+    }
+}
+
 // ---------------------------------------------------------------------------
 // import-csv: stdout / --output / --append
 // ---------------------------------------------------------------------------

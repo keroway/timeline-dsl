@@ -708,7 +708,7 @@ fn main() {
             offline,
             format,
             deny_warnings,
-        } => commands::resolve_tdsl_inputs(&inputs).and_then(|files| {
+        } => commands::resolve_tdsl_report_inputs(&inputs).and_then(|files| {
             // JSON は全件を 1 つの配列にまとめる（単一入力はオブジェクト）。
             // 理由は lint と同じ（#750）。
             let mut reports = Vec::new();
@@ -867,7 +867,7 @@ fn main() {
             inputs,
             fix,
             format,
-        } => commands::resolve_tdsl_inputs(&inputs).and_then(|files| {
+        } => commands::resolve_tdsl_report_inputs(&inputs).and_then(|files| {
             // JSON 出力は全件を 1 つの配列にまとめて出す。ファイルごとに print
             // するとオブジェクトが連結され、単一の JSON 文書として不正になる
             // （#750）。**失敗したファイルのレポートも配列に残す。**
