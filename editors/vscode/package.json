@@ -122,7 +122,7 @@
   },
   "overrides": {
     "vscode-languageclient": {
-      "minimatch": "11.0.19"
+      "minimatch": "11.0.30"
     }
   }
 }

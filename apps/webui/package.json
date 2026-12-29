@@ -47,7 +47,7 @@
     "minimatch@11.x": "11.0.10",
     "nanoid": "6.0.2",
     "workbox-build": {
-      "glob": "15.0.9"
+      "glob": "15.0.19"
     }
   }
 }
