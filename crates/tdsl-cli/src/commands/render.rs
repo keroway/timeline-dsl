@@ -554,7 +554,9 @@ fn parse_color_map(raw: &str) -> Result<std::collections::HashMap<String, String
                 "Invalid color '{color}' for tag '{tag}' in --color-map (expected #RGB, #RGBA, #RRGGBB, #RRGGBBAA or a CSS color keyword)"
             ));
         }
-        map.insert(tag, color);
+        if map.insert(tag.clone(), color).is_some() {
+            return Err(format!("Duplicate tag '{tag}' in --color-map"));
+        }
     }
     Ok(map)
 }
@@ -627,6 +629,14 @@ mod tests {
         for color in ["#abc", "#abcd", "#aabbcc", "#aabbccdd", "rebeccapurple"] {
             let map = parse_color_map(&format!("war={color}")).expect(color);
             assert_eq!(map.get("war").map(String::as_str), Some(color));
+        }
+    }
+
+    #[test]
+    fn color_map_rejects_duplicate_tag() {
+        for raw in ["war=red,war=blue", "war=red, war =blue", "war=red,war=red"] {
+            let err = parse_color_map(raw).expect_err(raw);
+            assert!(err.contains("Duplicate tag 'war'"), "{err}");
         }
     }
 
