@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **`render --theme` / `--custom-css` が html 以外の `--format` で無視されていたのを修正**: 出力を作らずエラーで終了し、SVG にダークテーマを指定していた仕様書の例は HTML に直した。**挙動変更**: `svg` / `png` / `pdf` との併用はこれまで成功していたが失敗するようになる。GitHub Action で `format` を省略（`svg`）して `theme` を指定している場合も同じ（#1211）
 - **`check` / `lint` の複数入力に存在しないパスがあると、全件を処理せず終了していたのを修正**: 欠落したパスは読み込み失敗として数え、残りを処理する。`--format json` ではそのファイルも配列に残る。単一パス指定と `fmt` の動作は変わらない（#1208）
 - **LSP の補完が `policy field_priority { }` の中で `import` 直下の候補を出していたのを修正**: ブロック内では `label` / `time` / `tags` を出す。`field_priority` は `import` 直下の単独の候補から外し、`policy` の後ろでだけ出す（#1204）
 - **LSP の宣言済み ID の補完が、ラベルやコメント内の `as` を別名指定と誤認していたのを修正**: `lane "A as B C" as real {}` では `B` ではなく `real` を候補に出す。lane / template / import の別名が対象（#1203）
