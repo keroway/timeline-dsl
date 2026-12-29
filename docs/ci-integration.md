@@ -152,15 +152,15 @@ jobs:
       - uses: actions/deploy-pages@v4
 ```
 
-### ダークテーマで SVG を生成してリリースに添付
+### ダークテーマで HTML を生成してリリースに添付
 
 ```yaml
 - uses: keroway/timeline-dsl@v3.0.1
   id: render
   with:
     file: timeline.tdsl
-    format: svg
-    output: timeline-dark.svg
+    format: html
+    output: timeline-dark.html
     theme: dark
 
 - name: Upload to release
