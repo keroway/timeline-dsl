@@ -668,6 +668,55 @@ fn build_multiple_files_merge_offline() {
     );
 }
 
+/// #1214: a second file's lanes must not split a group of the first one.
+#[test]
+fn merge_keeps_grouped_lanes_contiguous() {
+    let examples = concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples");
+    let out = tdsl_bin()
+        .arg("merge")
+        .arg(format!("{examples}/grouped_dynasties.tdsl"))
+        .arg(format!("{examples}/japanese_history.tdsl"))
+        .output()
+        .expect("failed to run tdsl");
+
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(out.status.success(), "merge exited non-zero: {stderr}");
+    assert!(
+        stderr.contains("would split group"),
+        "expected the reorder warning: {stderr}"
+    );
+    let ir: serde_json::Value = serde_json::from_slice(&out.stdout).expect("valid JSON on stdout");
+    let mut lanes: Vec<(i64, &str, &str)> = ir["lanes"]
+        .as_array()
+        .expect("lanes array")
+        .iter()
+        .map(|l| {
+            (
+                l["order"].as_i64().expect("order"),
+                l["id"].as_str().expect("id"),
+                l["group"].as_str().unwrap_or(""),
+            )
+        })
+        .collect();
+    lanes.sort_unstable();
+    let ids: Vec<&str> = lanes
+        .iter()
+        .filter(|l| l.2 == "古代")
+        .map(|l| l.1)
+        .collect();
+    let start = lanes
+        .iter()
+        .position(|l| l.2 == "古代")
+        .expect("group 古代");
+    let run: Vec<&str> = lanes[start..]
+        .iter()
+        .take_while(|l| l.2 == "古代")
+        .map(|l| l.1)
+        .collect();
+    assert_eq!(run, ids, "group 古代 is split: {lanes:?}");
+    assert_eq!(ids.len(), 3);
+}
+
 /// `tdsl merge f1 f2 --offline` goes through clap's `merge` dispatch, keeps the
 /// static items of both files, and does not resolve `import` / `map` blocks.
 #[test]

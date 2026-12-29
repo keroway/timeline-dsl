@@ -1,5 +1,5 @@
 use std::collections::btree_map::Entry;
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 use crate::ir::{ImportRecord, Item, Lane, Meta, SourceRecord, TimeParts, TimelineIr};
 use crate::validate::compare_ir_time;
@@ -15,7 +15,7 @@ pub type MergeWarnings = Vec<String>;
 ///   the same key emits a warning.
 /// - `lanes`: lanes with the same ID and label are unified (first wins); the same
 ///   ID with a different label is suffixed with `_<n>` and that file's items
-///   follow the new ID. Both cases emit a warning.
+///   follow the new ID. Both cases emit a warning. Ordering: see `arrange_lanes`.
 /// - `items`: all items concatenated; duplicate IDs are suffixed with `_<n>`.
 /// - `imports`/`sources`: union by `qid`/`id`, first occurrence wins.
 pub fn merge_irs(irs: Vec<TimelineIr>) -> (TimelineIr, MergeWarnings) {
@@ -42,8 +42,11 @@ pub fn merge_irs(irs: Vec<TimelineIr>) -> (TimelineIr, MergeWarnings) {
     let mut seen_item_ids: HashSet<String> = items.iter().map(|i| item_id(i).to_owned()).collect();
     let mut seen_qids: HashSet<String> = imports.iter().map(|r| r.qid.clone()).collect();
     let mut seen_source_ids: HashSet<String> = sources.iter().map(|s| s.id.clone()).collect();
+    let mut split_in_files = split_groups(&lanes);
+    let mut file_ends = vec![lanes.len()];
 
     for other in iter {
+        split_in_files.extend(split_groups(&other.lanes));
         // Expand range to cover this file's range, keeping month/day/... precision
         // consistent with whichever boundary (start/end) is actually chosen
         // (#896: previously only the `i64` year was min/max'd, leaving precision
@@ -146,6 +149,7 @@ pub fn merge_irs(irs: Vec<TimelineIr>) -> (TimelineIr, MergeWarnings) {
             lane.id = new_id;
             lanes.push(lane);
         }
+        file_ends.push(lanes.len());
 
         // Merge items (deduplicate IDs by appending a counter suffix).
         for mut item in other.items {
@@ -192,8 +196,7 @@ pub fn merge_irs(irs: Vec<TimelineIr>) -> (TimelineIr, MergeWarnings) {
         }
     }
 
-    // Re-order lanes by their `order` field so the merged result is stable.
-    lanes.sort_by_key(|l| l.order);
+    let lanes = arrange_lanes(lanes, &file_ends, &split_in_files, &mut warnings);
 
     let merged = TimelineIr {
         meta,
@@ -203,6 +206,86 @@ pub fn merge_irs(irs: Vec<TimelineIr>) -> (TimelineIr, MergeWarnings) {
         sources,
     };
     (merged, warnings)
+}
+
+/// Names of the groups whose lanes are not adjacent in render order (`order`, `id`).
+fn split_groups(lanes: &[Lane]) -> BTreeSet<String> {
+    let mut sorted: Vec<&Lane> = lanes.iter().collect();
+    sorted.sort_by(|a, b| (a.order, &a.id).cmp(&(b.order, &b.id)));
+
+    let mut seen = HashSet::new();
+    let mut split = BTreeSet::new();
+    let mut previous: Option<&str> = None;
+    for lane in sorted {
+        let group = lane.group.as_deref();
+        if let Some(name) = group
+            && group != previous
+            && !seen.insert(name)
+        {
+            split.insert(name.to_owned());
+        }
+        previous = group;
+    }
+    split
+}
+
+/// Order the merged lanes.
+///
+/// Lanes are sorted by `order`, so files may interleave. When that would split a
+/// group which every input keeps together, lanes are instead laid out file by
+/// file, lanes of one group are gathered, and `order` is raised where needed.
+/// `file_ends` holds the end index in `lanes` of each input's lanes.
+fn arrange_lanes(
+    mut lanes: Vec<Lane>,
+    file_ends: &[usize],
+    split_in_files: &BTreeSet<String>,
+    warnings: &mut MergeWarnings,
+) -> Vec<Lane> {
+    let broken: Vec<String> = split_groups(&lanes)
+        .difference(split_in_files)
+        .map(|name| format!("'{name}'"))
+        .collect();
+    if broken.is_empty() {
+        lanes.sort_by_key(|l| l.order);
+        return lanes;
+    }
+    warnings.push(format!(
+        "lane order across files would split group {}; arranged lanes file by file and renumbered `order`",
+        broken.join(", ")
+    ));
+
+    let mut start = 0;
+    for &end in file_ends {
+        lanes[start..end].sort_by(|a, b| (a.order, &a.id).cmp(&(b.order, &b.id)));
+        start = end;
+    }
+
+    let mut arranged: Vec<Lane> = Vec::with_capacity(lanes.len());
+    for lane in lanes {
+        let group_end = lane
+            .group
+            .as_ref()
+            .filter(|name| !split_in_files.contains(*name))
+            .and_then(|name| {
+                arranged
+                    .iter()
+                    .rposition(|l| l.group.as_ref() == Some(name))
+            });
+        match group_end {
+            Some(i) => arranged.insert(i + 1, lane),
+            None => arranged.push(lane),
+        }
+    }
+
+    // Strictly increasing, because renderers break `order` ties by lane ID.
+    let mut previous: Option<i64> = None;
+    for lane in &mut arranged {
+        if let Some(p) = previous {
+            lane.order = lane.order.max(p.saturating_add(1));
+        }
+        previous = Some(lane.order);
+    }
+    arranged
 }
 
 /// `meta.range.0` とその精度フィールドをまとめて `TimeParts` にする。
@@ -500,6 +583,73 @@ mod tests {
         assert_eq!(merged.meta.title, "A");
         assert_eq!(merged.lanes.len(), 1);
         assert_eq!(merged.items.len(), 1);
+    }
+
+    fn grouped(id: &str, group: Option<&str>, order: i64) -> Lane {
+        Lane {
+            group: group.map(str::to_owned),
+            ..lane(id, id, order)
+        }
+    }
+
+    fn lane_orders(ir: &TimelineIr) -> Vec<(&str, i64)> {
+        ir.lanes.iter().map(|l| (l.id.as_str(), l.order)).collect()
+    }
+
+    fn file(lanes: Vec<Lane>) -> TimelineIr {
+        make_ir("A", (0, 100), lanes, vec![])
+    }
+
+    #[test]
+    fn merge_keeps_groups_contiguous_across_files() {
+        let (merged, warnings) = merge_irs(vec![
+            file(vec![
+                grouped("a", Some("G"), 10),
+                grouped("b", Some("G"), 20),
+                grouped("c", Some("H"), 30),
+            ]),
+            file(vec![grouped("e", Some("G"), 40), grouped("d", None, 10)]),
+        ]);
+
+        assert_eq!(
+            lane_orders(&merged),
+            [("a", 10), ("b", 20), ("e", 40), ("c", 41), ("d", 42)]
+        );
+        assert_eq!(
+            warnings,
+            [
+                "lane order across files would split group 'G'; arranged lanes file by file and renumbered `order`"
+            ]
+        );
+    }
+
+    #[test]
+    fn merge_interleaves_by_order_when_no_group_is_split() {
+        let (merged, warnings) = merge_irs(vec![
+            file(vec![grouped("a", None, 10), grouped("c", None, 30)]),
+            file(vec![grouped("b", Some("G"), 20)]),
+        ]);
+
+        assert_eq!(lane_orders(&merged), [("a", 10), ("b", 20), ("c", 30)]);
+        assert!(warnings.is_empty());
+    }
+
+    #[test]
+    fn merge_leaves_a_group_already_split_in_one_file() {
+        let (merged, warnings) = merge_irs(vec![
+            file(vec![
+                grouped("a", Some("G"), 10),
+                grouped("b", None, 20),
+                grouped("c", Some("G"), 30),
+            ]),
+            file(vec![grouped("d", None, 15)]),
+        ]);
+
+        assert_eq!(
+            lane_orders(&merged),
+            [("a", 10), ("d", 15), ("b", 20), ("c", 30)]
+        );
+        assert!(warnings.is_empty());
     }
 
     #[test]
