@@ -1988,7 +1988,14 @@ fn render_rejects_out_of_range_numeric_options_without_writing_output() {
 #[test]
 fn render_rejects_options_not_applicable_to_format_without_writing_output() {
     let example = repo_path("examples/china_dynasties.tdsl");
-    let cases: [(&str, &[&str], &str); 9] = [
+    // The CSS file does not exist: the format check must run before reading it.
+    let cases: [(&str, &[&str], &str); 15] = [
+        ("svg", &["--theme", "dark"], "--theme"),
+        ("png", &["--theme", "default"], "--theme"),
+        ("pdf", &["--theme", "dark"], "--theme"),
+        ("svg", &["--custom-css", "missing.css"], "--custom-css"),
+        ("png", &["--custom-css", "missing.css"], "--custom-css"),
+        ("pdf", &["--custom-css", "missing.css"], "--custom-css"),
         ("html", &["--pdf-pagination"], "--pdf-pagination"),
         ("svg", &["--pdf-pagination"], "--pdf-pagination"),
         ("svg", &["--pdf-size", "a3"], "--pdf-size"),
@@ -2018,6 +2025,57 @@ fn render_rejects_options_not_applicable_to_format_without_writing_output() {
             "{format} {extra:?}: unexpected stderr: {stderr}"
         );
         assert!(!output.exists(), "{format} {extra:?} must not write output");
+    }
+}
+
+#[test]
+fn render_applies_theme_and_custom_css_to_html_and_keeps_svg_default() {
+    let example = repo_path("examples/china_dynasties.tdsl");
+    let css = unique_temp("custom.css");
+    std::fs::write(&css, ".issue-1211-marker { fill: red; }").expect("write css");
+
+    let html = unique_temp("themed.html");
+    let status = tdsl_bin()
+        .arg("render")
+        .arg(&example)
+        .args(["--theme", "dark", "--custom-css"])
+        .arg(&css)
+        .arg("--output")
+        .arg(&html)
+        .status()
+        .expect("failed to run tdsl render");
+    assert!(status.success());
+    let body = std::fs::read_to_string(&html).expect("read html");
+    assert!(body.contains(".issue-1211-marker"));
+
+    let plain = unique_temp("plain.html");
+    let status = tdsl_bin()
+        .arg("render")
+        .arg(&example)
+        .arg("--custom-css")
+        .arg(&css)
+        .arg("--output")
+        .arg(&plain)
+        .status()
+        .expect("failed to run tdsl render");
+    assert!(status.success());
+    // Same inputs except --theme, so any difference comes from the theme.
+    let plain_body = std::fs::read_to_string(&plain).expect("read html");
+    assert_ne!(body, plain_body);
+
+    let svg = unique_temp("no-theme.svg");
+    let status = tdsl_bin()
+        .arg("render")
+        .arg(&example)
+        .args(["--format", "svg", "--output"])
+        .arg(&svg)
+        .status()
+        .expect("failed to run tdsl render");
+    assert!(status.success());
+    assert!(svg.exists());
+
+    for path in [css, html, plain, svg] {
+        let _ = std::fs::remove_file(path);
     }
 }
 

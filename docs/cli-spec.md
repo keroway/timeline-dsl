@@ -460,8 +460,8 @@ tdsl render [OPTIONS] <FILE>
 | `--lane-height <LANE_HEIGHT>` | 各レーンの高さ（px） | `60` |
 | `--left-gutter <LEFT_GUTTER>` | レーンラベル用の左ガター幅 | `120` |
 | `--top-margin <TOP_MARGIN>` | 時間軸のトップマージン | `40` |
-| `--theme <THEME>` | 配色テーマ（`default` / `dark` / `print` / `pastel`） | `default` |
-| `--custom-css <CUSTOM_CSS>` | テーマ CSS の後に注入するカスタム CSS ファイルのパス | — |
+| `--theme <THEME>` | 配色テーマ（`default` / `dark` / `print` / `pastel`）。`--format html` のみ有効 | `default` |
+| `--custom-css <CUSTOM_CSS>` | テーマ CSS の後に注入するカスタム CSS ファイルのパス。`--format html` のみ有効 | — |
 | `--dpi <DPI>` | PNG 出力の解像度（dpi/96 倍のピクセルサイズ）。`--format png` のみ有効。`--png-scale` と排他 | `96` |
 | `--png-scale <PNG_SCALE>` | PNG 出力の固定ピクセル倍率（例: `2.0` で 2 倍）。`--format png` のみ有効。`--dpi` と排他 | — |
 | `--interactive` | ズーム・パン・検索・凡例・詳細パネルを有効化 | — |
@@ -488,7 +488,7 @@ tdsl render [OPTIONS] <FILE>
 
 時間軸には上限があります（issue #1135）。軸の長さ（年数 × `--scale`）が 1,000,000,000px を超える場合と、目盛り・グリッド線（month / day の補助目盛りを含む）が 1,000,000 個を超える場合はエラーになります。range を狭めるか、`--scale` を下げるか、粗い `--grid` を指定してください。
 
-出力形式に合わないオプションの指定もエラーにし、出力ファイルを作りません。`--pdf-size` / `--pdf-landscape` / `--pdf-margin` / `--pdf-title` / `--pdf-pagination` は `--format pdf` 以外、`--dpi` / `--png-scale` は `--format png` 以外でエラーになります（以前は無警告で無視され、終了コード 0 でした）。
+出力形式に合わないオプションの指定もエラーにし、出力ファイルを作りません。`--pdf-size` / `--pdf-landscape` / `--pdf-margin` / `--pdf-title` / `--pdf-pagination` は `--format pdf` 以外、`--dpi` / `--png-scale` は `--format png` 以外、`--theme` / `--custom-css` は `--format html` 以外でエラーになります（以前は無警告で無視され、終了コード 0 でした）。
 
 ### 実行例
 
@@ -496,8 +496,8 @@ tdsl render [OPTIONS] <FILE>
 # HTML にレンダリング（オフライン）
 tdsl render examples/china_dynasties.tdsl --output china.html
 
-# ダークテーマで SVG に出力
-tdsl render examples/china_dynasties.tdsl --format svg --theme dark --output china.svg
+# ダークテーマで HTML に出力（--theme は html のみ）
+tdsl render examples/china_dynasties.tdsl --theme dark --output china_dark.html
 
 # PNG にラスタライズして出力（resvg ベース、デフォルト DPI 96）
 tdsl render examples/china_dynasties.tdsl --format png --output china.png

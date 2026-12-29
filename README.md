@@ -402,7 +402,7 @@ Key inputs:
 | `offline` | `false` | Skip Wikidata fetching (recommended for CI) |
 | `interactive` | `false` | Interactive HTML output (when `format: html`) |
 | `show_table` | `false` | Append an item listing table after the SVG (when `format: html`) |
-| `theme` | — | Theme: `default` / `dark` / `print` / `pastel` |
+| `theme` | — | Theme: `default` / `dark` / `print` / `pastel` (`format: html` only) |
 | `version` | `latest` | tdsl version to use (e.g. `v1.5.0`) |
 
 The `output_path` output contains the absolute path to the generated file.

@@ -45,7 +45,7 @@ jobs:
 | `output` | — | `<basename>.<format>` | 出力ファイルパス |
 | `offline` | — | `false` | オフラインモード（Wikidata フェッチをスキップ） |
 | `interactive` | — | `false` | インタラクティブ HTML 出力（`format: html` 時のみ有効） |
-| `theme` | — | （CLI デフォルト） | テーマ: `default` / `dark` / `print` / `pastel` |
+| `theme` | — | （CLI デフォルト） | テーマ: `default` / `dark` / `print` / `pastel`。`format: html` 以外で指定すると、この制限を含む版の CLI ではエラー |
 | `scale` | — | （CLI デフォルト） | 水平軸のピクセル/年レート |
 | `version` | — | `latest` | 使用する tdsl バージョン（例: `v3.0.1`） |
 

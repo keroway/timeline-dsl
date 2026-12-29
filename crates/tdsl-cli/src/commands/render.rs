@@ -32,7 +32,8 @@ pub(crate) struct RenderCliOptions<'a> {
     pub lane_height: f64,
     pub left_gutter: f64,
     pub top_margin: f64,
-    pub theme: ThemeArg,
+    /// `None` = not given on the command line (default theme applies for html).
+    pub theme: Option<ThemeArg>,
     pub custom_css_path: Option<&'a std::path::Path>,
     pub dpi: Option<u32>,
     pub png_scale: Option<f64>,
@@ -128,6 +129,15 @@ fn validate_format_specific_options(opts: &RenderCliOptions<'_>) -> Result<(), S
         }
         if opts.png_scale.is_some() {
             return Err("--png-scale is only applied with --format png".to_string());
+        }
+    }
+    // #1211: only the html renderer reads the theme and the custom CSS.
+    if !matches!(opts.format, RenderFormat::Html) {
+        if opts.theme.is_some() {
+            return Err("--theme is only applied with --format html".to_string());
+        }
+        if opts.custom_css_path.is_some() {
+            return Err("--custom-css is only applied with --format html".to_string());
         }
     }
     Ok(())
@@ -272,7 +282,7 @@ fn do_render(
         lane_height,
         left_gutter,
         top_margin,
-        theme: theme.into_theme(),
+        theme: theme.unwrap_or(ThemeArg::Default).into_theme(),
         custom_css,
         color_map,
         interactive,

@@ -201,11 +201,11 @@ enum Commands {
         #[arg(long, default_value_t = 40.0)]
         top_margin: f64,
 
-        /// Color/style theme
-        #[arg(long, default_value = "default", value_enum)]
-        theme: ThemeArg,
+        /// Color/style theme (default when omitted). Only applied with --format html.
+        #[arg(long, value_enum)]
+        theme: Option<ThemeArg>,
 
-        /// Path to a CSS file whose contents are injected after the theme CSS
+        /// Path to a CSS file whose contents are injected after the theme CSS. Only applied with --format html.
         #[arg(long)]
         custom_css: Option<PathBuf>,
 
