@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **`render --color-map` に同じタグを複数回指定すると、先の色が警告なしで消えていたのを修正**: 対象タグを示すエラーで終了する。色が同じ重複もエラーにする。DSL の `color_map` を単一の指定で上書きする動作は変わらない（#1230）
 - **WebUI の表示言語を日本語にしていても、SVG の ARIA ラベルの接頭辞が英語のままだったのを修正**: 表示言語の設定をプレビューと HTML / PDF 出力の描画に渡し、切り替えると再描画する（#1226）
 - **`import-csv --help` が紀元前を年精度に限ると案内し、時分・秒・UTC オフセットの形式を載せていなかったのを修正**: 受理する形式と紀元前の例を仕様書に合わせて記載した。動作は変わらない（#1224）
 - **VS Code 拡張で `timelineDsl.serverPath` を変更しても古いバイナリが使われ続けるのを修正**: 変更時と Restart Language Server の実行時にバイナリを再解決し、language server を作り直す。プレビューも新しいパスを使う。起動時に解決できなくてもコマンドは登録し、実行時に理由を表示する（#1221）

@@ -135,6 +135,21 @@ fn render_help_includes_watch_flag() {
     );
 }
 
+/// A single `--color-map` entry still overrides the DSL `color_map` (#1230).
+#[test]
+fn render_color_map_overrides_dsl_color() {
+    let out = tdsl_bin()
+        .arg("render")
+        .arg(repo_path("examples/fictional_empire.tdsl"))
+        .args(["--offline", "--format", "svg", "--color-map", "war=#123456"])
+        .output()
+        .expect("failed to run tdsl");
+
+    assert!(out.status.success());
+    let stdout = String::from_utf8(out.stdout).expect("non-UTF-8 stdout");
+    assert!(stdout.contains("#123456"), "override color should be used");
+}
+
 /// `tdsl render --watch` without `--output` exits non-zero.
 #[test]
 fn render_watch_without_output_fails() {
