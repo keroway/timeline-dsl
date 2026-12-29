@@ -12,7 +12,6 @@ type Params = {
   setPreviewFullscreen: Dispatch<SetStateAction<boolean>>
   onSave: () => void
   onFormat: () => void
-  source: string
   wasmReady: boolean
 }
 
@@ -25,7 +24,6 @@ export function useKeyboardShortcuts(params: Params): void {
     setPreviewFullscreen,
     onSave,
     onFormat,
-    source,
     wasmReady,
   } = params
 
@@ -59,8 +57,8 @@ export function useKeyboardShortcuts(params: Params): void {
     }
     document.addEventListener('keydown', onKeyDown)
     return () => document.removeEventListener('keydown', onKeyDown)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [source])
+    // onSave は source だけでなく保存先の変化にも追随させる（#1213）
+  }, [onSave])
 
   // Ctrl/Cmd+Shift+F: エディタ内容を整形
   useEffect(() => {
