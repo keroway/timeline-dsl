@@ -27,6 +27,7 @@ allowed_tools_extra:
   - "Bash(npm --prefix editors/vscode test *)"
   - "Bash(npm --prefix editors/vscode run *)"
 
-# ci-failure-issue.yml を導入済みだが、ci_failure_issue_deployed は意図的に書かない。
-# true にすると ci-triage が候補から外れ、その前段で走る上の
-# auto_fix_transitive_dependency も動かなくなる（keroway/.github#36）。
+# ci-failure-issue.yml を導入済み。main の CI 失敗はそちらが起票するので、ci-triage は候補から外れる。
+# osv-scan が落ちている間だけは候補に残り、上の auto_fix_transitive_dependency が動く
+# （agent-assets#747）。
+ci_failure_issue_deployed: true
