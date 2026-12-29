@@ -349,7 +349,12 @@ enum Commands {
 
     /// Import timeline items from CSV (`lane,type,start,end,time,label,tags,id`, plus optional
     /// `source` / `origin` / `note` / `link` / `color`).
-    /// `start` / `end` / `time` columns accept `YYYY-MM-DD`, `YYYY-MM`, or `YYYY` (negative years are year-precision only).
+    ///
+    /// `start` / `end` / `time` columns accept `YYYY`, `YYYY-MM`, `YYYY-MM-DD`,
+    /// `YYYY-MM-DDTHH:MM`, or `YYYY-MM-DDTHH:MM:SS`; the two time-of-day forms also take an
+    /// optional UTC offset (`Z` or `±HH:MM`). BCE dates use a negative year at any of these
+    /// precisions (e.g. `-206`, `-0206-01`, `-0206-01-15`). `end` also accepts `now`.
+    ///
     /// `source` must be `<ident>:<QID>` (e.g. `wd:Q7209`) and `origin` must be a valid DSL ident;
     /// `origin=wikidata` requires a `wd:Q<id>` source (#608). `note` / `link` / `color`
     /// (block_options) are optional free-text columns (#902).

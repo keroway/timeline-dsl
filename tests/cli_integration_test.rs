@@ -1034,6 +1034,41 @@ fn check_and_lint_json_single_missing_path_prints_nothing() {
 // import-csv: stdout / --output / --append
 // ---------------------------------------------------------------------------
 
+/// #1224: the help must list every accepted time format and must not claim that
+/// BCE dates are year-precision only.
+#[test]
+fn import_csv_help_lists_accepted_time_formats() {
+    let help = |args: &[&str]| {
+        let out = tdsl_bin().args(args).output().expect("failed to run tdsl");
+        assert!(out.status.success(), "{args:?} exited non-zero");
+        String::from_utf8(out.stdout).expect("non-UTF-8 stdout")
+    };
+
+    for args in [&["--help"][..], &["import-csv", "--help"][..]] {
+        assert!(
+            !help(args).contains("year-precision only"),
+            "{args:?} still restricts BCE dates to year precision"
+        );
+    }
+
+    let sub = help(&["import-csv", "--help"]);
+    for expected in [
+        // Backticks delimit each token so that a shorter form cannot be
+        // satisfied by a longer one that contains it.
+        "`YYYY`",
+        "`YYYY-MM`",
+        "`YYYY-MM-DD`",
+        "`YYYY-MM-DDTHH:MM`",
+        "`YYYY-MM-DDTHH:MM:SS`",
+        "±HH:MM",
+        "`-206`",
+        "`-0206-01`",
+        "`-0206-01-15`",
+    ] {
+        assert!(sub.contains(expected), "missing `{expected}` in:\n{sub}");
+    }
+}
+
 /// `tdsl import-csv <csv>` emits span/event/event_range items to stdout.
 #[test]
 fn import_csv_stdout_contains_items() {
