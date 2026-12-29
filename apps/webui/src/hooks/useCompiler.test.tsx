@@ -16,9 +16,9 @@ vi.mock('../wasmLoader', () => ({
 }))
 
 // React reads this flag to allow act() outside of a test renderer.
-;(
-  globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
-).IS_REACT_ACT_ENVIRONMENT = true
+// Don't start this statement with `;(`: rolldown 1.6 moves that `;` behind the
+// comment, and Vitest then hoists the vi.mock() above without it.
+Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 
 const SOURCE = 'timeline "t"'
 const BASE: RenderOptions = {
