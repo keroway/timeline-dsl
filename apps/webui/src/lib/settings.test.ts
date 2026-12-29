@@ -94,6 +94,46 @@ describe('readSettings numeric / boolean validation', () => {
   })
 })
 
+// ─── 一覧表 / レーンの高さ（#1227）───────────────────────────────────────────
+
+describe('readSettings svgShowTable / svgLaneHeight', () => {
+  beforeEach(() => {
+    localStorage.clear()
+    vi.restoreAllMocks()
+  })
+
+  it('restores settings saved without these fields as no table and auto height', () => {
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify({ svgShowLegend: true }))
+    const s = readSettings()
+    expect(s.svgShowLegend).toBe(true)
+    expect(s.svgShowTable).toBe(false)
+    expect(s.svgLaneHeight).toBe(0)
+  })
+
+  it('preserves explicit values', () => {
+    localStorage.setItem(
+      SETTINGS_KEY,
+      JSON.stringify({ svgShowTable: true, svgLaneHeight: 100 })
+    )
+    const s = readSettings()
+    expect(s.svgShowTable).toBe(true)
+    expect(s.svgLaneHeight).toBe(100)
+  })
+
+  it.each([-1, 70, 100000, '80', null])(
+    'falls back to auto for the invalid lane height %j',
+    (svgLaneHeight) => {
+      localStorage.setItem(SETTINGS_KEY, JSON.stringify({ svgLaneHeight }))
+      expect(readSettings().svgLaneHeight).toBe(0)
+    }
+  )
+
+  it('falls back to no table when svgShowTable is not a boolean', () => {
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify({ svgShowTable: 'false' }))
+    expect(readSettings().svgShowTable).toBe(false)
+  })
+})
+
 // ─── layout_style / show_legend（#752）────────────────────────────────────────
 // WASM 側は以前から対応していたが WebUI に露出しておらず、
 // `--layout-style group-bands / gantt / zigzag` と静的凡例が WebUI から

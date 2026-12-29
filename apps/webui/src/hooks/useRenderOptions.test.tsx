@@ -95,4 +95,35 @@ describe('UI 言語の SVG / HTML 出力への反映（#1226）', () => {
       )
     }
   })
+
+  it.each([
+    ['svgShowTable', { svgShowTable: true }, { showTable: true }],
+    ['svgLaneHeight', { svgLaneHeight: 100 }, { laneHeight: 100 }],
+  ] as const)(
+    '%s だけを変えると SVG を再描画し、HTML にも同じ値を渡す（#1227）',
+    async (_name, patch, expected) => {
+      await mount(SETTINGS_DEFAULTS)
+      expect(renderSvgWithOptionsAsync).toHaveBeenLastCalledWith(
+        SOURCE,
+        1,
+        expect.objectContaining({ showTable: false, laneHeight: 0 })
+      )
+      renderSvgWithOptionsAsync.mockClear()
+
+      await mount({ ...SETTINGS_DEFAULTS, ...patch })
+      await act(async () => {
+        await exportApi.downloadHtml()
+      })
+
+      expect(renderSvgWithOptionsAsync).toHaveBeenLastCalledWith(
+        SOURCE,
+        1,
+        expect.objectContaining(expected)
+      )
+      expect(renderHtmlWithOptionsAsync).toHaveBeenLastCalledWith(
+        SOURCE,
+        expect.objectContaining(expected)
+      )
+    }
+  )
 })

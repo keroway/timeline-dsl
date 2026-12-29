@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **WebUI の描画設定で一覧表とレーンの高さを指定できるように追加**: プレビューと HTML / PDF 出力に反映し、設定は保存して復元する。未設定は一覧表なし・高さ自動（#1227）
+
 ### Fixed
 
 - **WebUI の表示言語を日本語にしていても、SVG の ARIA ラベルの接頭辞が英語のままだったのを修正**: 表示言語の設定をプレビューと HTML / PDF 出力の描画に渡し、切り替えると再描画する（#1226）
