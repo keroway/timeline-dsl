@@ -1053,10 +1053,17 @@ fn import_csv_help_lists_accepted_time_formats() {
 
     let sub = help(&["import-csv", "--help"]);
     for expected in [
-        "YYYY-MM-DDTHH:MM:SS",
-        "YYYY-MM-DDTHH:MM`",
+        // Backticks delimit each token so that a shorter form cannot be
+        // satisfied by a longer one that contains it.
+        "`YYYY`",
+        "`YYYY-MM`",
+        "`YYYY-MM-DD`",
+        "`YYYY-MM-DDTHH:MM`",
+        "`YYYY-MM-DDTHH:MM:SS`",
         "±HH:MM",
-        "-0206-01-15",
+        "`-206`",
+        "`-0206-01`",
+        "`-0206-01-15`",
     ] {
         assert!(sub.contains(expected), "missing `{expected}` in:\n{sub}");
     }
