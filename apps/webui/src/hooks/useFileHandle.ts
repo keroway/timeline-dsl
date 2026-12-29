@@ -43,6 +43,8 @@ export type FileHandleApi = {
   hasWritableHandle: boolean
   openWithPicker: () => Promise<FileOperationResult>
   markLegacyFileOpened: (name: string) => void
+  // ファイル以外から内容を読み込んだときに呼び、開いたファイルへの上書きを防ぐ
+  clearFile: () => void
   saveSource: (source: string) => Promise<FileOperationResult>
 }
 
@@ -168,6 +170,10 @@ export function useFileHandle(
       markLegacyFileOpened(name: string) {
         setHandle(null)
         setFileName(name)
+      },
+      clearFile() {
+        setHandle(null)
+        setFileName(null)
       },
       async saveSource(source: string) {
         try {

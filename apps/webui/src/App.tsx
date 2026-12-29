@@ -163,6 +163,7 @@ function EditorApp({ initialSource }: { initialSource: string }) {
   function handleGallerySelect(newSource: string) {
     fileReadGuardRef.current.invalidate()
     history.snapshotBeforeLoad(t('historySnapshotBeforeTemplate'))
+    fileHandle.clearFile()
     skipAutoSaveRef.current = true
     setSource(newSource)
     setShowGallery(false)
@@ -305,7 +306,6 @@ function EditorApp({ initialSource }: { initialSource: string }) {
     setPreviewFullscreen,
     onSave: exportApi.downloadTdsl,
     onFormat: handleFormat,
-    source,
     wasmReady,
   })
 
@@ -472,6 +472,7 @@ function EditorApp({ initialSource }: { initialSource: string }) {
           setRenameValue={history.setRenameValue}
           onRestore={(src) => {
             fileReadGuardRef.current.invalidate()
+            fileHandle.clearFile()
             history.handleRestoreSnapshot(src)
           }}
           onRenameStart={history.handleRenameStart}
