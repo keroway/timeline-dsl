@@ -10,6 +10,10 @@ export type SvgGrid = 'none' | 'decade' | 'year' | 'month'
 export type SvgTheme = 'default' | 'dark' | 'print' | 'pastel'
 export type SvgLayoutStyle = 'timeline' | 'group-bands' | 'gantt' | 'zigzag'
 
+/** レーンの高さ（px）の選択肢。0 はレンダラの既定値（自動）。 */
+export const SVG_LANE_HEIGHT_OPTIONS = [0, 40, 60, 80, 100, 120] as const
+export type SvgLaneHeight = (typeof SVG_LANE_HEIGHT_OPTIONS)[number]
+
 export type Settings = {
   theme: ThemePreference
   fontSize: number
@@ -24,6 +28,8 @@ export type Settings = {
   svgShowEventLabels: boolean
   svgLayoutStyle: SvgLayoutStyle
   svgShowLegend: boolean
+  svgShowTable: boolean
+  svgLaneHeight: SvgLaneHeight
   locale: Locale
 }
 
@@ -48,6 +54,8 @@ export const SETTINGS_DEFAULTS: Settings = {
   svgShowEventLabels: false,
   svgLayoutStyle: 'timeline',
   svgShowLegend: false,
+  svgShowTable: false,
+  svgLaneHeight: 0,
   locale: DEFAULT_LOCALE,
 }
 
@@ -120,6 +128,12 @@ export function readSettings(): Settings {
     }
     if (typeof merged.svgShowLegend !== 'boolean') {
       merged.svgShowLegend = SETTINGS_DEFAULTS.svgShowLegend
+    }
+    if (typeof merged.svgShowTable !== 'boolean') {
+      merged.svgShowTable = SETTINGS_DEFAULTS.svgShowTable
+    }
+    if (!SVG_LANE_HEIGHT_OPTIONS.includes(merged.svgLaneHeight)) {
+      merged.svgLaneHeight = SETTINGS_DEFAULTS.svgLaneHeight
     }
     if (!SUPPORTED_LOCALES.includes(merged.locale as Locale)) {
       merged.locale = SETTINGS_DEFAULTS.locale

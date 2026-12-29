@@ -105,6 +105,12 @@ export type Dictionary = {
   settingsShowLegend: string
   settingsShowLegendOn: string
   settingsShowLegendOff: string
+  settingsShowTable: string
+  settingsShowTableOn: string
+  settingsShowTableOff: string
+  settingsShowTableTitle: string
+  settingsLaneHeight: string
+  settingsLaneHeightAuto: string
   settingsPngBg: string
   settingsPngBgWhite: string
   settingsPngBgTransparent: string
@@ -392,6 +398,12 @@ const ja: Dictionary = {
   settingsLayoutStyleGroupBands: 'グループ帯',
   settingsLayoutStyleGantt: 'ガント',
   settingsLayoutStyleZigzag: 'ジグザグ',
+  settingsShowTable: '一覧表',
+  settingsShowTableOn: 'ON',
+  settingsShowTableOff: 'OFF',
+  settingsShowTableTitle: 'タイムラインの下に項目の一覧表を描画します',
+  settingsLaneHeight: 'レーンの高さ',
+  settingsLaneHeightAuto: '自動',
   settingsShowLegend: '凡例パネル',
   settingsShowLegendOn: 'ON',
   settingsShowLegendOff: 'OFF',
@@ -697,6 +709,12 @@ const en: Dictionary = {
   settingsLayoutStyleGroupBands: 'Group bands',
   settingsLayoutStyleGantt: 'Gantt',
   settingsLayoutStyleZigzag: 'Zigzag',
+  settingsShowTable: 'Item table',
+  settingsShowTableOn: 'ON',
+  settingsShowTableOff: 'OFF',
+  settingsShowTableTitle: 'Render a table of items below the timeline',
+  settingsLaneHeight: 'Lane height',
+  settingsLaneHeightAuto: 'Auto',
   settingsShowLegend: 'Legend panel',
   settingsShowLegendOn: 'ON',
   settingsShowLegendOff: 'OFF',

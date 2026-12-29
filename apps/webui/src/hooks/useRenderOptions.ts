@@ -11,6 +11,9 @@ export function useRenderOptions(settings: Settings): RenderOptions {
       showEventLabels: settings.svgShowEventLabels,
       layoutStyle: settings.svgLayoutStyle,
       showLegend: settings.svgShowLegend,
+      showTable: settings.svgShowTable,
+      // 0 は WASM 側でレンダラの既定値になる。
+      laneHeight: settings.svgLaneHeight,
       // SVG の aria-label の接頭辞を UI の言語に合わせる（#1226）。
       locale: settings.locale,
     }),
@@ -22,6 +25,8 @@ export function useRenderOptions(settings: Settings): RenderOptions {
       // 依存配列に入れ忘れると、設定を変えても再レンダリングされない（#752）。
       settings.svgLayoutStyle,
       settings.svgShowLegend,
+      settings.svgShowTable,
+      settings.svgLaneHeight,
       settings.locale,
     ]
   )

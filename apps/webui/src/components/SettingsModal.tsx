@@ -2,7 +2,11 @@ import { type ChangeEvent, useMemo } from 'react'
 import { getShortcuts } from '../editor/shortcuts'
 import { useFocusTrap } from '../hooks/useFocusTrap'
 import { createTranslator, type Locale, SUPPORTED_LOCALES } from '../lib/i18n'
-import type { ColorScheme, Settings } from '../lib/settings'
+import {
+  type ColorScheme,
+  type Settings,
+  SVG_LANE_HEIGHT_OPTIONS,
+} from '../lib/settings'
 
 type SettingsModalProps = {
   onClose: () => void
@@ -270,6 +274,43 @@ export function SettingsModal({
                   : t('settingsShowLegendOff')}
               </button>
             </div>
+          </div>
+          <div className="settings-section">
+            <div className="settings-label">{t('settingsShowTable')}</div>
+            <div className="settings-row">
+              <button
+                type="button"
+                className={`btn${settings.svgShowTable ? ' btn-active' : ''}`}
+                onClick={() =>
+                  updateSetting('svgShowTable', !settings.svgShowTable)
+                }
+                title={t('settingsShowTableTitle')}
+              >
+                {settings.svgShowTable
+                  ? t('settingsShowTableOn')
+                  : t('settingsShowTableOff')}
+              </button>
+            </div>
+          </div>
+          <div className="settings-section">
+            <div className="settings-label">{t('settingsLaneHeight')}</div>
+            <select
+              className="settings-select"
+              value={settings.svgLaneHeight}
+              aria-label={t('settingsLaneHeight')}
+              onChange={(e) =>
+                updateSetting(
+                  'svgLaneHeight',
+                  Number(e.target.value) as Settings['svgLaneHeight']
+                )
+              }
+            >
+              {SVG_LANE_HEIGHT_OPTIONS.map((height) => (
+                <option key={height} value={height}>
+                  {height === 0 ? t('settingsLaneHeightAuto') : `${height}px`}
+                </option>
+              ))}
+            </select>
           </div>
           <div className="settings-section">
             <div className="settings-label">{t('settingsAutoSave')}</div>
