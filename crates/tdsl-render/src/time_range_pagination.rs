@@ -114,9 +114,8 @@ pub struct TimeRangePage {
 ///
 /// `lanes`/`items`/`imports`/`sources` are duplicated onto every page
 /// unchanged (unlike the lane-group axis, this does not filter or clip
-/// items — geometric clipping of items outside `[year_min, year_max]` is
-/// already handled by `layout::primary_axis_segment`'s clamp and by
-/// `layout::year_in_range` for `Event`).
+/// items — `LayoutModel::compute` itself skips items wholly outside
+/// `[year_min, year_max]` and clamps the ones crossing a boundary).
 pub fn split_ir_by_time_range(
     ir: &TimelineIr,
     page_count: usize,
@@ -275,8 +274,7 @@ pub struct ClipMarker {
 
 /// Compute clip markers for every `Span`/`EventRange` that intersects
 /// `page_index`'s segment (items wholly outside the segment are omitted —
-/// they'd clamp to a zero/negative-width bar per `primary_axis_segment` and
-/// have no marker to report).
+/// they have no marker to report).
 pub fn clip_with_continuation_markers(
     ir: &TimelineIr,
     range: (i64, i64),
@@ -970,22 +968,63 @@ mod tests {
         }
     }
 
+    /// #1255: a page must carry no element or label for a `Span`/`EventRange`
+    /// that does not overlap its segment, while items touching a boundary year
+    /// stay.
     #[test]
-    fn items_wholly_outside_a_page_segment_still_produce_a_laid_item_with_non_positive_extent() {
-        let ir = no_crossing_ir();
-        let pages = split_ir_by_time_range(&ir, 4).expect("split should succeed");
-        let last_page = &pages[3];
+    fn items_wholly_outside_a_page_segment_are_not_drawn() {
+        let mut ir = TimelineIr {
+            meta: meta(0, 400),
+            lanes: vec![lane("a")],
+            items: vec![
+                span("s-early", "a", 10, 90),
+                event_range("r-early", "a", 20, 80),
+                span("s-touch", "a", 50, 100),
+                span("s-cross", "a", 80, 220),
+                span("s-late", "a", 310, 390),
+                event_range("r-late", "a", 320, 380),
+            ],
+            imports: vec![],
+            sources: vec![],
+        };
+        ir.meta.range = (0, 400);
+        // Page index → ids expected to be laid out.
+        let expected: [&[&str]; 4] = [
+            &["s-early", "r-early", "s-touch", "s-cross"],
+            &["s-touch", "s-cross"],
+            &["s-cross"],
+            &["s-late", "r-late"],
+        ];
 
-        let layout = LayoutModel::compute(&last_page.ir, RenderOptions::default())
-            .expect("layout should succeed even for a page an item never touches");
-        let s1 = layout
-            .items
-            .iter()
-            .find_map(|laid| match laid {
-                LaidItem::Span { item, width, .. } if item_id(item) == "s-1" => Some(*width),
-                _ => None,
-            })
-            .expect("s-1 must still be present as a LaidItem on a page it never touches");
-        assert!(s1 <= 0.0, "got {s1}");
+        let pages = split_ir_by_time_range(&ir, 4).expect("split should succeed");
+        for layout_style in [LayoutStyle::default(), LayoutStyle::Gantt] {
+            let opts = RenderOptions {
+                layout_style,
+                ..RenderOptions::default()
+            };
+            for (page, ids) in pages.iter().zip(expected) {
+                let layout =
+                    LayoutModel::compute(&page.ir, opts.clone()).expect("layout should succeed");
+                let laid: Vec<&str> = layout
+                    .items
+                    .iter()
+                    .map(|laid| match laid {
+                        LaidItem::Span { item, .. }
+                        | LaidItem::EventRange { item, .. }
+                        | LaidItem::Event { item, .. } => item_id(item),
+                    })
+                    .collect();
+                assert_eq!(laid, ids, "range {:?}", page.range);
+            }
+
+            let svg_pages = paginate_svg_by_time_range(&ir, &opts, 4)
+                .expect("pagination should succeed")
+                .pages;
+            for (page, ids) in svg_pages.iter().zip(expected) {
+                for id in ["s-early", "r-early", "s-late", "r-late"] {
+                    assert_eq!(page.svg.contains(id), ids.contains(&id), "{id}");
+                }
+            }
+        }
     }
 }
