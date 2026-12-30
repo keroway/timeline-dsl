@@ -2293,18 +2293,29 @@ span l 2024-03-04T10:00:01+05:45..2024-03-04T11:00:59+05:45 "span" {};
         let ir = tdsl_core::lower::lower_static(&file).unwrap();
         let svg =
             render_svg(&LayoutModel::compute(&ir, RenderOptions::default()).unwrap()).unwrap();
-        for expected in [
-            "2024 Mar 4 13:39:15Z",
-            "2024 Mar 4 12:00:00Z",
-            "2024 Mar 4 09:30+09:00",
-            "2024 Mar 4 06:00:05-05:00〜2024 Mar 4 07:00-05:00",
-            "2024 Mar 4 10:00:01+05:45〜2024 Mar 4 11:00:59+05:45",
+        for (kind, label, date) in [
+            ("Event", "capture", "2024 Mar 4 13:39:15Z"),
+            ("Event", "zero", "2024 Mar 4 12:00:00Z"),
+            ("Event", "tokyo", "2024 Mar 4 09:30+09:00"),
+            (
+                "Event range",
+                "range",
+                "2024 Mar 4 06:00:05-05:00〜2024 Mar 4 07:00-05:00",
+            ),
+            (
+                "Span",
+                "span",
+                "2024 Mar 4 10:00:01+05:45〜2024 Mar 4 11:00:59+05:45",
+            ),
         ] {
-            // title 要素・data-tdsl-tooltip・aria-label の3箇所。
-            assert!(
-                svg.matches(expected).count() >= 3,
-                "expected {expected} in title, tooltip and aria-label: {svg}"
-            );
+            // 出力先ごとに検証する。title 要素は1項目に複数あるため、件数では区別できない。
+            for expected in [
+                format!("<title>{label}\n{date}\n"),
+                format!(r#"data-tdsl-tooltip="{label}&#10;{date}&#10;"#),
+                format!(r#"aria-label="{kind}: {label}, {date}, "#),
+            ] {
+                assert!(svg.contains(&expected), "expected {expected}: {svg}");
+            }
         }
     }
 
