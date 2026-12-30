@@ -183,6 +183,7 @@ h1 { color: #e0e0e0; }
 .tdsl-axis-baseline       { stroke: #555; }
 .tdsl-axis-tick           { stroke: #2a4a7f; }
 .tdsl-axis-month-tick     { stroke: #1e3a5f; }
+.tdsl-axis-hour-tick, .tdsl-axis-minute-tick, .tdsl-axis-second-tick { stroke: #1e3a5f; }
 .tdsl-axis-text           { fill: #aaa; }
 .tdsl-lane-label     { fill: #ccc; }
 .tdsl-item-label     { fill: #f0f0f0; }
@@ -210,6 +211,7 @@ const PRINT_THEME_CSS: &str = r#"body {
 .tdsl-axis-baseline       { stroke: #000; }
 .tdsl-axis-tick           { stroke: #bbb; }
 .tdsl-axis-month-tick     { stroke: #999; }
+.tdsl-axis-hour-tick, .tdsl-axis-minute-tick, .tdsl-axis-second-tick { stroke: #999; }
 .tdsl-axis-text           { fill: #000; }
 .tdsl-lane-label     { fill: #000; }
 .tdsl-span {
@@ -246,6 +248,7 @@ const PASTEL_THEME_CSS: &str = r#"body {
 .tdsl-axis-baseline       { stroke: #ccc; }
 .tdsl-axis-tick           { stroke: #e8dcc8; }
 .tdsl-axis-month-tick     { stroke: #ddd; }
+.tdsl-axis-hour-tick, .tdsl-axis-minute-tick, .tdsl-axis-second-tick { stroke: #ddd; }
 .tdsl-axis-text           { fill: #888; }
 .tdsl-lane-label     { fill: #666; }
 .tdsl-span {

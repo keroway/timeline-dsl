@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **`unit hour` / `minute` / `second` の細目盛り線に stroke の指定がなく、画面に現れなかったのを修正**: 日の目盛りと同じ線を埋め込み CSS で指定し、dark / print / pastel テーマでは月の目盛りの色に合わせる（#1234）
 - **英語版 DSL 仕様の `unit` 欄が `year` だけを記載していたのを修正**: 受理する6単位、省略時の既定値 `year`、未知の値が lowering エラーになることを `docs/dsl-spec.en.md` に明記した（#1231）
 - **`render --color-map` に同じタグを複数回指定すると、先の色が警告なしで消えていたのを修正**: 対象タグを示すエラーで終了する。色が同じ重複もエラーにする。DSL の `color_map` を単一の指定で上書きする動作は変わらない（#1230）
 - **WebUI の表示言語を日本語にしていても、SVG の ARIA ラベルの接頭辞が英語のままだったのを修正**: 表示言語の設定をプレビューと HTML / PDF 出力の描画に渡し、切り替えると再描画する（#1226）
