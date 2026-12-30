@@ -2312,17 +2312,29 @@ fn item_tooltip(item: &Item) -> String {
             start_day,
             start_hour,
             start_minute,
+            start_second,
+            start_offset_minutes,
             end_month,
             end_day,
             end_hour,
             end_minute,
+            end_second,
+            end_offset_minutes,
             end_open,
             ..
         } => {
             lines.push(label.to_string());
             lines.push(format!(
                 "{}〜{}",
-                format_date(*start, *start_month, *start_day, *start_hour, *start_minute),
+                format_time_parts(tdsl_core::ir::TimeParts {
+                    year: *start,
+                    month: *start_month,
+                    day: *start_day,
+                    hour: *start_hour,
+                    minute: *start_minute,
+                    second: *start_second,
+                    offset_minutes: *start_offset_minutes,
+                }),
                 open_ended_end_label(
                     tdsl_core::ir::TimeParts {
                         year: *end,
@@ -2330,7 +2342,8 @@ fn item_tooltip(item: &Item) -> String {
                         day: *end_day,
                         hour: *end_hour,
                         minute: *end_minute,
-                        ..Default::default()
+                        second: *end_second,
+                        offset_minutes: *end_offset_minutes,
                     },
                     *end_open,
                 ),
@@ -2362,16 +2375,20 @@ fn item_tooltip(item: &Item) -> String {
             time_day,
             time_hour,
             time_minute,
+            time_second,
+            time_offset_minutes,
             ..
         } => {
             lines.push(label.to_string());
-            lines.push(format_date(
-                *time,
-                *time_month,
-                *time_day,
-                *time_hour,
-                *time_minute,
-            ));
+            lines.push(format_time_parts(tdsl_core::ir::TimeParts {
+                year: *time,
+                month: *time_month,
+                day: *time_day,
+                hour: *time_hour,
+                minute: *time_minute,
+                second: *time_second,
+                offset_minutes: *time_offset_minutes,
+            }));
             push_common(
                 &mut lines,
                 ItemCommon {
@@ -2400,17 +2417,29 @@ fn item_tooltip(item: &Item) -> String {
             start_day,
             start_hour,
             start_minute,
+            start_second,
+            start_offset_minutes,
             end_month,
             end_day,
             end_hour,
             end_minute,
+            end_second,
+            end_offset_minutes,
             end_open,
             ..
         } => {
             lines.push(label.to_string());
             lines.push(format!(
                 "{}〜{}",
-                format_date(*start, *start_month, *start_day, *start_hour, *start_minute),
+                format_time_parts(tdsl_core::ir::TimeParts {
+                    year: *start,
+                    month: *start_month,
+                    day: *start_day,
+                    hour: *start_hour,
+                    minute: *start_minute,
+                    second: *start_second,
+                    offset_minutes: *start_offset_minutes,
+                }),
                 open_ended_end_label(
                     tdsl_core::ir::TimeParts {
                         year: *end,
@@ -2418,7 +2447,8 @@ fn item_tooltip(item: &Item) -> String {
                         day: *end_day,
                         hour: *end_hour,
                         minute: *end_minute,
-                        ..Default::default()
+                        second: *end_second,
+                        offset_minutes: *end_offset_minutes,
                     },
                     *end_open,
                 ),
@@ -2444,12 +2474,34 @@ fn item_tooltip(item: &Item) -> String {
 /// open-ended (`end_open`), instead of the resolved placeholder year.
 /// 終端が open（進行中）かどうかを見てラベルを返す。
 fn open_ended_end_label(t: tdsl_core::ir::TimeParts, end_open: bool) -> String {
-    let (year, month, day, hour, minute) = (t.year, t.month, t.day, t.hour, t.minute);
     if end_open {
         "進行中".to_string()
     } else {
-        format_date(year, month, day, hour, minute)
+        format_time_parts(t)
     }
+}
+
+/// #1243: [`format_date`] に秒と UTC オフセットを足した、項目説明用の書式。
+/// オフセットは 0 分を `Z`、それ以外を `±HH:MM` で表す。
+fn format_time_parts(t: tdsl_core::ir::TimeParts) -> String {
+    let mut out = format_date(t.year, t.month, t.day, t.hour, t.minute);
+    // 秒とオフセットは時分まで揃った値にだけ付く。
+    if t.month.is_none() || t.day.is_none() || t.hour.is_none() || t.minute.is_none() {
+        return out;
+    }
+    if let Some(second) = t.second {
+        out.push_str(&format!(":{second:02}"));
+    }
+    match t.offset_minutes {
+        None => {}
+        Some(0) => out.push('Z'),
+        Some(offset) => {
+            let sign = if offset < 0 { '-' } else { '+' };
+            let abs = offset.unsigned_abs();
+            out.push_str(&format!("{sign}{:02}:{:02}", abs / 60, abs % 60));
+        }
+    }
+    out
 }
 
 fn year_to_x(year: i64, year_min: i64, scale: f64, left_gutter: f64) -> f64 {

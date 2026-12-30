@@ -2274,6 +2274,60 @@ mod tests {
         );
     }
 
+    /// #1243: 項目の title / data-tdsl-tooltip / aria-label に秒と UTC オフセットを出す。
+    #[test]
+    fn svg_item_descriptions_include_seconds_and_utc_offset() {
+        let source = r#"
+timeline "t" {
+  unit minute;
+  range 2024-03-04T00:00Z..2024-03-05T00:00Z;
+}
+lane "l" as l { kind custom; }
+event l 2024-03-04T13:39:15Z "capture" {};
+event l 2024-03-04T12:00:00Z "zero" {};
+event l 2024-03-04T09:30+09:00 "tokyo" {};
+event_range l 2024-03-04T06:00:05-05:00..2024-03-04T07:00-05:00 "range" {};
+span l 2024-03-04T10:00:01+05:45..2024-03-04T11:00:59+05:45 "span" {};
+"#;
+        let file = tdsl_parser::parse(source).unwrap();
+        let ir = tdsl_core::lower::lower_static(&file).unwrap();
+        let svg =
+            render_svg(&LayoutModel::compute(&ir, RenderOptions::default()).unwrap()).unwrap();
+        for expected in [
+            "2024 Mar 4 13:39:15Z",
+            "2024 Mar 4 12:00:00Z",
+            "2024 Mar 4 09:30+09:00",
+            "2024 Mar 4 06:00:05-05:00〜2024 Mar 4 07:00-05:00",
+            "2024 Mar 4 10:00:01+05:45〜2024 Mar 4 11:00:59+05:45",
+        ] {
+            // title 要素・data-tdsl-tooltip・aria-label の3箇所。
+            assert!(
+                svg.matches(expected).count() >= 3,
+                "expected {expected} in title, tooltip and aria-label: {svg}"
+            );
+        }
+    }
+
+    /// #1243: オフセットも秒も持たない分精度の表示は変えない。
+    #[test]
+    fn svg_item_descriptions_keep_minute_precision_format() {
+        let source = r#"
+timeline "t" {
+  unit minute;
+  range 2024-03-04T00:00..2024-03-05T00:00;
+}
+lane "l" as l { kind custom; }
+event l 2024-03-04T13:39 "capture" {};
+"#;
+        let file = tdsl_parser::parse(source).unwrap();
+        let ir = tdsl_core::lower::lower_static(&file).unwrap();
+        let svg =
+            render_svg(&LayoutModel::compute(&ir, RenderOptions::default()).unwrap()).unwrap();
+        assert!(svg.contains("2024 Mar 4 13:39"), "{svg}");
+        assert!(!svg.contains("2024 Mar 4 13:39:"), "{svg}");
+        assert!(!svg.contains("2024 Mar 4 13:39Z"), "{svg}");
+    }
+
     #[test]
     fn svg_second_ticks_empty_for_non_second_unit() {
         // unit=hour must not emit second ticks even if range_*_second happens
