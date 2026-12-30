@@ -147,9 +147,7 @@ fn render_static_legend(s: &mut String, layout: &LayoutModel) -> std::fmt::Resul
         row += 1;
     }
 
-    let mut tag_colors: Vec<_> = layout.opts.color_map.iter().collect();
-    tag_colors.sort_by(|a, b| a.0.cmp(b.0));
-    for (tag, color) in tag_colors {
+    for (tag, color) in crate::layout::legend_tag_colors(&layout.opts.color_map) {
         let y = top + (row as f64 + 0.5) * LEGEND_ROW_HEIGHT;
         writeln!(
             s,
@@ -2958,6 +2956,44 @@ event l 2024-03-04T13:39 "capture" {};
             svg.contains("fill:var(--tdsl-lane-0, #4682B4);"),
             "expected lane palette fallback in SVG, got:\n{svg}"
         );
+    }
+
+    fn render_static_legend_with_color_map(color: &str) -> String {
+        let opts = RenderOptions {
+            color_map: [("dynasty".to_string(), color.to_string())]
+                .into_iter()
+                .collect(),
+            show_legend: true,
+            ..RenderOptions::default()
+        };
+        let ir = sample_ir();
+        let layout = LayoutModel::compute(&ir, opts).unwrap();
+        render_svg(&layout).unwrap()
+    }
+
+    #[test]
+    fn static_legend_omits_unsupported_tag_color() {
+        let svg = render_static_legend_with_color_map("rgb(1,2,3)");
+        assert!(!svg.contains("rgb(1,2,3)"), "{svg}");
+        assert!(!svg.contains("タグ: dynasty"), "{svg}");
+
+        // 省いた行の分の高さは予約しない。
+        let without_map = {
+            let opts = RenderOptions {
+                show_legend: true,
+                ..RenderOptions::default()
+            };
+            let ir = sample_ir();
+            render_svg(&LayoutModel::compute(&ir, opts).unwrap()).unwrap()
+        };
+        assert_eq!(svg, without_map);
+    }
+
+    #[test]
+    fn static_legend_keeps_supported_tag_color() {
+        let svg = render_static_legend_with_color_map(" #cc0000 ");
+        assert!(svg.contains(r##"rx="2" fill="#cc0000"/>"##), "{svg}");
+        assert!(svg.contains("タグ: dynasty"), "{svg}");
     }
 
     // ─── GridStyle テスト ────────────────────────────────────────────────────

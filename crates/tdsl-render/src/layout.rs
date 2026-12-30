@@ -598,7 +598,7 @@ impl<'a> LayoutModel<'a> {
         };
         let legend_row_count = if opts.show_legend {
             // Title row + one row per lane + one row per tag color override.
-            1 + lanes_ordered.len() + opts.color_map.len()
+            1 + lanes_ordered.len() + legend_tag_colors(&opts.color_map).len()
         } else {
             0
         };
@@ -2081,17 +2081,31 @@ pub(crate) fn resolve_item_color(
         }
     }
     for tag in tags {
-        if let Some(color) = color_map.get(tag.as_str()) {
-            let color = color.trim();
-            if is_safe_color_value(color) {
-                return color.to_string();
-            }
+        if let Some(color) = color_map.get(tag.as_str()).and_then(|c| safe_color(c)) {
+            return color.to_string();
         }
     }
     lane_colors
         .get(lane_id)
         .cloned()
         .unwrap_or_else(|| "#4682B4".to_string())
+}
+
+/// The color as it may be emitted, or `None` when the renderer ignores it.
+/// Items and both legends share this so they never disagree.
+pub(crate) fn safe_color(color: &str) -> Option<&str> {
+    let color = color.trim();
+    is_safe_color_value(color).then_some(color)
+}
+
+/// `color_map` entries with a supported color, sorted by tag, for the static legend.
+pub(crate) fn legend_tag_colors(color_map: &HashMap<String, String>) -> Vec<(&str, &str)> {
+    let mut entries: Vec<_> = color_map
+        .iter()
+        .filter_map(|(tag, color)| Some((tag.as_str(), safe_color(color)?)))
+        .collect();
+    entries.sort_unstable();
+    entries
 }
 
 /// Format a year for display: negative years get a "BC" prefix.

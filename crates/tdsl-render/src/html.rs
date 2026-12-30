@@ -442,9 +442,17 @@ pub fn wrap_html_interactive(
         legend_html.push_str(r#"<div class="tdsl-legend-section-title">タグ</div>"#);
         for (tag, color) in tag_colors {
             let tag_escaped = escape_html(tag);
-            let color_escaped = escape_html(color);
+            // 非対応の色でも絞り込みトグルは残し、色見本だけを省く。
+            let swatch = crate::layout::safe_color(color)
+                .map(|c| {
+                    format!(
+                        r#"<span class="tdsl-legend-swatch" style="background:{}"></span> "#,
+                        escape_html(c)
+                    )
+                })
+                .unwrap_or_default();
             legend_html.push_str(&format!(
-                r#"<label class="tdsl-legend-item"><input type="checkbox" checked data-tag-toggle="{tag_escaped}"> <span class="tdsl-legend-swatch" style="background:{color_escaped}"></span> {tag_escaped}</label>"#,
+                r#"<label class="tdsl-legend-item"><input type="checkbox" checked data-tag-toggle="{tag_escaped}"> {swatch}{tag_escaped}</label>"#,
             ));
         }
     }
@@ -925,6 +933,23 @@ mod tests {
         assert!(
             html.contains("data-tag-toggle"),
             "expected the JS to reference data-tag-toggle"
+        );
+    }
+
+    #[test]
+    fn interactive_html_keeps_toggle_but_omits_unsupported_tag_color() {
+        let opts = RenderOptions {
+            color_map: [("dynasty".to_string(), "rgb(1,2,3)".to_string())]
+                .into_iter()
+                .collect(),
+            ..Default::default()
+        };
+        let html = wrap_html_interactive("<svg></svg>", "test title", &opts, &[], None);
+        assert!(html.contains(r#"data-tag-toggle="dynasty""#), "{html}");
+        assert!(!html.contains("rgb(1,2,3)"), "{html}");
+        assert!(
+            !html.contains(r#"<span class="tdsl-legend-swatch""#),
+            "{html}"
         );
     }
 
