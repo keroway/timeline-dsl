@@ -1444,6 +1444,15 @@ fn compute_item<'a>(item: &'a Item, items: &mut Vec<LaidItem<'a>>, args: ItemLay
         opts.left_gutter
     };
 
+    // #1255: a bar wholly outside the axis is not laid out, so it leaves no
+    // label or focusable element behind. Compared by year, so an item that
+    // touches a boundary year is still kept.
+    if let Item::Span { start, end, .. } | Item::EventRange { start, end, .. } = item
+        && (*end < year_min || *start > year_max)
+    {
+        return;
+    }
+
     // Bar thickness / intra-lane padding follow lane_height (#507): taller lanes
     // get proportionally thicker bars. At the default lane_height (60) the factor
     // is 1.0, so the geometry is byte-for-byte identical to the pre-#507 output.
@@ -2628,12 +2637,10 @@ fn primary_axis_segment(
 /// `(continues_from_previous_page, continues_to_next_page)` for a
 /// `Span`/`EventRange` item's fractional `[start_frac, end_frac]` extent
 /// against `[year_min, year_max]` (issue #734). Both are always `false` when
-/// `enabled` is `false`, or when the item is wholly outside
-/// `[year_min, year_max]` — an item entirely past the page's edge is a
-/// zero/negative-width `primary_axis_segment` degenerate bar (see
-/// `items_wholly_outside_a_page_segment_still_produce_a_laid_item_with_non_positive_extent`
-/// in `time_range_pagination.rs`), not a bar actually shown on this page, so
-/// it must never get a marker either.
+/// `enabled` is `false`, or when the item's extent does not overlap
+/// `[year_min, year_max]` — a bar that only touches the page's edge is not
+/// actually shown on this page, so it must never get a marker either. (Items
+/// wholly outside by year are dropped earlier by `compute_item`, #1255.)
 fn continuation_marker_flags(
     enabled: bool,
     start_frac: f64,

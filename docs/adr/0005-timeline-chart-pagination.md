@@ -160,7 +160,8 @@ issue #709（時間範囲軸チャートページ分割の spike 土台、`crate
 
 ### 想定外だった点（新規コスト/リスク）
 
-- **範囲外 item も毎ページ全レイアウト計算を通る**: `Event` は `layout::year_in_range` によってページ範囲外なら早期リターンされるが、`Span`/`EventRange` にはこの除外がない。`layout::primary_axis_segment` のクランプにより非正の幅（0 以下）に収束するだけで、`LaidItem` としては必ず push される。時間範囲軸は item を一切フィルタしないため、ある item を一度も含まないページでもその item の座標計算・(Gantt 有効時は)期間ラベル衝突判定パスを毎回通る。クラッシュや誤描画（正の幅の bar が出る）は起きないが、ページ数 × item 数のオーダーで無駄な計算コストが発生する。lane グループ軸にはこの種の無駄はない（item ごと1ページにしか属さない）。テスト `items_wholly_outside_a_page_segment_still_produce_a_laid_item_with_non_positive_extent` で構造的に確認した。本実装時は、`split_ir_by_time_range` 相当の処理で `items` もページの `[start, end]` と交差するものだけに絞り込む最適化を検討する余地がある（正しさには影響しないが、ページ数が多いタイムラインでの計算コストに影響する）。
+- **範囲外 item も毎ページ全レイアウト計算を通る**: `Event` は `layout::year_in_range` によってページ範囲外なら早期リターンされるが、`Span`/`EventRange` にはこの除外がない。`layout::primary_axis_segment` のクランプにより非正の幅（0 以下）に収束するだけで、`LaidItem` としては必ず push される。時間範囲軸は item を一切フィルタしないため、ある item を一度も含まないページでもその item の座標計算・(Gantt 有効時は)期間ラベル衝突判定パスを毎回通る。クラッシュや誤描画（正の幅の bar が出る）は起きないが、ページ数 × item 数のオーダーで無駄な計算コストが発生する。lane グループ軸にはこの種の無駄はない（item ごと1ページにしか属さない）。本実装時は、`split_ir_by_time_range` 相当の処理で `items` もページの `[start, end]` と交差するものだけに絞り込む最適化を検討する余地がある（正しさには影響しないが、ページ数が多いタイムラインでの計算コストに影響する）。
+  - **追記（#1255）**: 「クラッシュや誤描画は起きない」「正しさには影響しない」は誤りだった。幅 0 の項目も SVG にラベルと focus 可能な要素を出力する。`LayoutModel::compute` は、年単位で軸の外にある `Span`/`EventRange` を除外する（境界の年に接する項目は残す）。テストは `items_wholly_outside_a_page_segment_are_not_drawn`。
 
 ### 本実装 GO/NO-GO 判断材料
 
