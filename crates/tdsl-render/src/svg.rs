@@ -517,107 +517,98 @@ fn render_axis_horizontal(s: &mut String, layout: &LayoutModel) -> std::fmt::Res
         )?;
     }
 
+    for tick in fine_ticks(layout) {
+        let kind = tick.kind;
+        writeln!(
+            s,
+            r#"  <line class="tdsl-axis-{kind}-tick" role="presentation" x1="{x}" y1="{y1}" x2="{x}" y2="{y2}"/>"#,
+            x = fmt_f(tick.x),
+            y1 = fmt_f(baseline_y - tick.len),
+            y2 = fmt_f(baseline_y),
+        )?;
+        if let Some(label) = tick.label {
+            writeln!(
+                s,
+                r#"  <text class="tdsl-axis-text tdsl-axis-{kind}-text" x="{x}" y="{y}" text-anchor="middle">{label}</text>"#,
+                x = fmt_f(tick.x),
+                y = fmt_f(baseline_y - 5.0),
+                label = escape_xml(&label),
+            )?;
+        }
+    }
+    Ok(())
+}
+
+/// A sub-year minor tick (month / day / hour / minute / second), shared by both
+/// orientations so that thinning and labelling rules cannot diverge (#1235).
+struct FineTick {
+    kind: &'static str,
+    /// Position in horizontal coordinates (origin: `left_gutter`).
+    x: f64,
+    /// Length of the tick mark outward from the axis baseline.
+    len: f64,
+    label: Option<String>,
+}
+
+fn fine_ticks(layout: &LayoutModel) -> Vec<FineTick> {
+    let mut ticks = Vec::new();
+
     // Month minor ticks (unit=month only, hidden when scale too small).
     let px_per_month = layout.opts.scale / 12.0;
     for (year, month) in layout.month_ticks() {
-        let x = layout.frac_year_to_x(year, month);
-        writeln!(
-            s,
-            r#"  <line class="tdsl-axis-month-tick" role="presentation" x1="{x}" y1="{y1}" x2="{x}" y2="{y2}"/>"#,
-            x = fmt_f(x),
-            y1 = fmt_f(baseline_y - 3.0),
-            y2 = fmt_f(baseline_y),
-        )?;
-        if px_per_month >= 20.0 {
-            let label = month_abbr(month);
-            writeln!(
-                s,
-                r#"  <text class="tdsl-axis-text tdsl-axis-month-text" x="{x}" y="{y}" text-anchor="middle">{label}</text>"#,
-                x = fmt_f(x),
-                y = fmt_f(baseline_y - 5.0),
-            )?;
-        }
+        ticks.push(FineTick {
+            kind: "month",
+            x: layout.frac_year_to_x(year, month),
+            len: 3.0,
+            label: (px_per_month >= 20.0).then(|| month_abbr(month).to_string()),
+        });
     }
 
     // Day minor ticks (unit=day only, hidden when scale too small).
     // 月初には `YYYY-MM` ラベルを表示し、それ以外は短い tick のみ。
     let pixels_per_day = layout.opts.scale / 365.25;
     for (year, month, day) in layout.day_ticks() {
-        let x = layout.day_frac_to_x(year, month, day);
-        writeln!(
-            s,
-            r#"  <line class="tdsl-axis-day-tick" role="presentation" x1="{x}" y1="{y1}" x2="{x}" y2="{y2}"/>"#,
-            x = fmt_f(x),
-            y1 = fmt_f(baseline_y - 2.0),
-            y2 = fmt_f(baseline_y),
-        )?;
-        if day == 1 && pixels_per_day >= 1.5 {
+        let label = if day == 1 && pixels_per_day >= 1.5 {
             // 月またぎラベル: YYYY-MM
-            let label = format!("{year:04}-{month:02}");
-            writeln!(
-                s,
-                r#"  <text class="tdsl-axis-text tdsl-axis-day-text" x="{x}" y="{y}" text-anchor="middle">{label}</text>"#,
-                x = fmt_f(x),
-                y = fmt_f(baseline_y - 5.0),
-                label = escape_xml(&label),
-            )?;
+            Some(format!("{year:04}-{month:02}"))
         } else if pixels_per_day >= 8.0 {
             // 日番号ラベル（密度が十分なときのみ）
-            writeln!(
-                s,
-                r#"  <text class="tdsl-axis-text tdsl-axis-day-text" x="{x}" y="{y}" text-anchor="middle">{day}</text>"#,
-                x = fmt_f(x),
-                y = fmt_f(baseline_y - 5.0),
-            )?;
-        }
+            Some(day.to_string())
+        } else {
+            None
+        };
+        ticks.push(FineTick {
+            kind: "day",
+            x: layout.day_frac_to_x(year, month, day),
+            len: 2.0,
+            label,
+        });
     }
 
     // Hour minor ticks (unit=hour only, #556).
     let pixels_per_hour = layout.opts.scale / (365.25 * 24.0);
     let single_day = crate::layout::is_single_day_range(&layout.ir.meta);
     for (year, month, day, hour) in layout.hour_ticks() {
-        let x = layout.hour_frac_to_x(year, month, day, hour);
-        writeln!(
-            s,
-            r#"  <line class="tdsl-axis-hour-tick" role="presentation" x1="{x}" y1="{y1}" x2="{x}" y2="{y2}"/>"#,
-            x = fmt_f(x),
-            y1 = fmt_f(baseline_y - 2.0),
-            y2 = fmt_f(baseline_y),
-        )?;
-        if pixels_per_hour >= 4.0 {
-            let label = crate::layout::format_hour_tick_label(month, day, hour, single_day);
-            writeln!(
-                s,
-                r#"  <text class="tdsl-axis-text tdsl-axis-hour-text" x="{x}" y="{y}" text-anchor="middle">{label}</text>"#,
-                x = fmt_f(x),
-                y = fmt_f(baseline_y - 5.0),
-                label = escape_xml(&label),
-            )?;
-        }
+        ticks.push(FineTick {
+            kind: "hour",
+            x: layout.hour_frac_to_x(year, month, day, hour),
+            len: 2.0,
+            label: (pixels_per_hour >= 4.0)
+                .then(|| crate::layout::format_hour_tick_label(month, day, hour, single_day)),
+        });
     }
 
     // Minute minor ticks (unit=minute only, #556).
     let pixels_per_minute = layout.opts.scale / (365.25 * 24.0 * 60.0);
     for (year, month, day, hour, minute) in layout.minute_ticks() {
-        let x = layout.minute_frac_to_x(year, month, day, hour, minute);
-        writeln!(
-            s,
-            r#"  <line class="tdsl-axis-minute-tick" role="presentation" x1="{x}" y1="{y1}" x2="{x}" y2="{y2}"/>"#,
-            x = fmt_f(x),
-            y1 = fmt_f(baseline_y - 2.0),
-            y2 = fmt_f(baseline_y),
-        )?;
-        if pixels_per_minute >= 4.0 {
-            let label =
-                crate::layout::format_minute_tick_label(month, day, hour, minute, single_day);
-            writeln!(
-                s,
-                r#"  <text class="tdsl-axis-text tdsl-axis-minute-text" x="{x}" y="{y}" text-anchor="middle">{label}</text>"#,
-                x = fmt_f(x),
-                y = fmt_f(baseline_y - 5.0),
-                label = escape_xml(&label),
-            )?;
-        }
+        ticks.push(FineTick {
+            kind: "minute",
+            x: layout.minute_frac_to_x(year, month, day, hour, minute),
+            len: 2.0,
+            label: (pixels_per_minute >= 4.0).then(|| {
+                crate::layout::format_minute_tick_label(month, day, hour, minute, single_day)
+            }),
+        });
     }
 
     // Second minor ticks (unit=second only, #614, ADR 0003).
@@ -632,27 +623,19 @@ fn render_axis_horizontal(s: &mut String, layout: &LayoutModel) -> std::fmt::Res
             second: Some(second),
             offset_minutes: None,
         });
-        writeln!(
-            s,
-            r#"  <line class="tdsl-axis-second-tick" role="presentation" x1="{x}" y1="{y1}" x2="{x}" y2="{y2}"/>"#,
-            x = fmt_f(x),
-            y1 = fmt_f(baseline_y - 2.0),
-            y2 = fmt_f(baseline_y),
-        )?;
-        if pixels_per_second >= 4.0 {
-            let label = crate::layout::format_second_tick_label(
-                month, day, hour, minute, second, single_day,
-            );
-            writeln!(
-                s,
-                r#"  <text class="tdsl-axis-text tdsl-axis-second-text" x="{x}" y="{y}" text-anchor="middle">{label}</text>"#,
-                x = fmt_f(x),
-                y = fmt_f(baseline_y - 5.0),
-                label = escape_xml(&label),
-            )?;
-        }
+        ticks.push(FineTick {
+            kind: "second",
+            x,
+            len: 2.0,
+            label: (pixels_per_second >= 4.0).then(|| {
+                crate::layout::format_second_tick_label(
+                    month, day, hour, minute, second, single_day,
+                )
+            }),
+        });
     }
-    Ok(())
+
+    ticks
 }
 
 fn render_axis_vertical(s: &mut String, layout: &LayoutModel) -> std::fmt::Result {
@@ -687,6 +670,39 @@ fn render_axis_vertical(s: &mut String, layout: &LayoutModel) -> std::fmt::Resul
             y = fmt_f(y),
             label = escape_xml(&label),
         )?;
+    }
+
+    let year_label_ys: Vec<f64> = layout
+        .ticks()
+        .into_iter()
+        .map(|year| layout.year_to_primary(year))
+        .collect();
+    for tick in fine_ticks(layout) {
+        let kind = tick.kind;
+        // Same offset along the time axis, measured from `top_margin` instead.
+        let y = tick.x - layout.opts.left_gutter + layout.opts.top_margin;
+        writeln!(
+            s,
+            r#"  <line class="tdsl-axis-{kind}-tick" role="presentation" x1="{x1}" y1="{y}" x2="{x2}" y2="{y}"/>"#,
+            x1 = fmt_f(baseline_x - tick.len),
+            y = fmt_f(y),
+            x2 = fmt_f(baseline_x),
+        )?;
+        // A year label already occupies this spot (e.g. Jan 1); don't overprint it.
+        // `year_label_ys` is ascending, so only the first candidate needs checking.
+        let on_year_label = || {
+            let i = year_label_ys.partition_point(|year_y| *year_y <= y - 0.5);
+            year_label_ys.get(i).is_some_and(|year_y| *year_y < y + 0.5)
+        };
+        if let Some(label) = tick.label.filter(|_| !on_year_label()) {
+            writeln!(
+                s,
+                r#"  <text class="tdsl-axis-text tdsl-axis-{kind}-text" x="{x}" y="{y}" text-anchor="end" dominant-baseline="middle">{label}</text>"#,
+                x = fmt_f(left - 8.0),
+                y = fmt_f(y),
+                label = escape_xml(&label),
+            )?;
+        }
     }
     Ok(())
 }
@@ -2087,6 +2103,105 @@ mod tests {
             svg.contains(">14:00<") || svg.contains(">00:00<"),
             "expected single-day HH:00 hour label: {svg}"
         );
+    }
+
+    fn render_vertical_fine_ticks(
+        unit: &str,
+        start: (u8, u8, u8, u8, u8),
+        end: (u8, u8, u8, u8, u8),
+        scale: f64,
+    ) -> String {
+        let ir = TimelineIr {
+            meta: tdsl_core::ir::Meta {
+                title: "Vertical".into(),
+                unit: unit.into(),
+                range: (1969, 1969),
+                range_start_month: Some(start.0),
+                range_start_day: Some(start.1),
+                range_start_hour: Some(start.2),
+                range_start_minute: Some(start.3),
+                range_start_second: Some(start.4),
+                range_end_month: Some(end.0),
+                range_end_day: Some(end.1),
+                range_end_hour: Some(end.2),
+                range_end_minute: Some(end.3),
+                range_end_second: Some(end.4),
+                calendar: "proleptic_gregorian".into(),
+                ..Default::default()
+            },
+            lanes: vec![],
+            items: vec![],
+            imports: vec![],
+            sources: vec![],
+        };
+        let opts = RenderOptions {
+            scale,
+            orientation: crate::layout::Orientation::Vertical,
+            ..RenderOptions::default()
+        };
+        let layout = LayoutModel::compute(&ir, opts).unwrap();
+        render_svg(&layout).unwrap()
+    }
+
+    #[test]
+    fn svg_vertical_renders_fine_ticks_and_labels_for_every_subyear_unit() {
+        // #1235: vertical orientation used to draw year ticks only.
+        const HOURS: f64 = 365.25 * 24.0;
+        let cases = [
+            ("month", (1, 1, 0, 0, 0), (12, 31, 0, 0, 0), 600.0, "Jul"),
+            (
+                "day",
+                (7, 16, 0, 0, 0),
+                (7, 24, 0, 0, 0),
+                365.25 * 10.0,
+                "20",
+            ),
+            (
+                "hour",
+                (7, 20, 0, 0, 0),
+                (7, 20, 23, 0, 0),
+                HOURS * 6.0,
+                "14:00",
+            ),
+            (
+                "minute",
+                (7, 20, 20, 0, 0),
+                (7, 20, 20, 59, 0),
+                HOURS * 60.0 * 6.0,
+                "20:17",
+            ),
+            (
+                "second",
+                (7, 20, 20, 17, 0),
+                (7, 20, 20, 18, 0),
+                HOURS * 3600.0 * 6.0,
+                "20:17:40",
+            ),
+        ];
+        for (unit, start, end, scale, label) in cases {
+            let svg = render_vertical_fine_ticks(unit, start, end, scale);
+            // Horizontal line (y1 == y2) reaching the vertical baseline at x=116.
+            let line = svg
+                .lines()
+                .find(|l| l.contains(&format!(r#"<line class="tdsl-axis-{unit}-tick""#)))
+                .unwrap_or_else(|| panic!("no {unit} tick line: {svg}"));
+            assert!(line.contains(r#"x2="116""#), "{unit}: {line}");
+            let text_class = format!("tdsl-axis-{unit}-text");
+            assert!(
+                svg.lines()
+                    .any(|l| l.contains(&text_class) && l.contains(&format!(">{label}<"))),
+                "no {unit} tick label {label}: {svg}"
+            );
+        }
+    }
+
+    #[test]
+    fn svg_vertical_does_not_overprint_year_label_with_fine_label() {
+        // Jan 1 of the first year already carries the year label.
+        let svg =
+            render_vertical_fine_ticks("day", (1, 1, 0, 0, 0), (2, 15, 0, 0, 0), 365.25 * 10.0);
+        assert!(!svg.contains(">1969-01<"), "{svg}");
+        assert!(svg.contains(">1969-02<"), "{svg}");
     }
 
     #[test]
