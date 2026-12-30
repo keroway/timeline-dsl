@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **composite action が `windows-latest` で `unzip: command not found` になりインストールに失敗するのを修正**: Windows 向けの zip を PowerShell の `Expand-Archive` で展開する（#1241）
 - **`--orientation vertical` で月・日・時・分・秒の目盛りとラベルが出ないのを修正**: 横向きと同じ間引き・ラベル規則で縦軸の左側に描画する。年ラベルと同じ位置（1 月 1 日など）の細目盛りラベルは省く（#1235）
 - **`group` が 2 つ以上ある年表で、SVG のグループ見出しの出力順が実行ごとに変わりうるのを修正**: レーン順に出力し、同じ入力から同じ SVG が得られる。区切り線の行末にあった不要な空白も削った（#1236）
 - **`unit hour` / `minute` / `second` の細目盛り線に stroke の指定がなく、画面に現れなかったのを修正**: 日の目盛りと同じ線を埋め込み CSS で指定し、dark / print / pastel テーマでは月の目盛りの色に合わせる（#1234）

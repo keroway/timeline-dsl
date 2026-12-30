@@ -81,7 +81,11 @@ runs:
         curl -sSfL "$URL" -o "$RUNNER_TEMP/$ARCHIVE"
 
         if [[ "$ARCHIVE" == *.zip ]]; then
-          unzip -q "$RUNNER_TEMP/$ARCHIVE" -d "$INSTALL_DIR"
+          # Windows runner の Git Bash に unzip は保証されないため PowerShell で展開する（#1241）。
+          # パスは env で渡し、コマンド文字列には埋め込まない。
+          ZIP_PATH="$RUNNER_TEMP/$ARCHIVE" DEST_DIR="$INSTALL_DIR" \
+            pwsh -NoProfile -NonInteractive -Command \
+            '$ErrorActionPreference = "Stop"; Expand-Archive -LiteralPath $env:ZIP_PATH -DestinationPath $env:DEST_DIR -Force'
         else
           tar -xzf "$RUNNER_TEMP/$ARCHIVE" -C "$INSTALL_DIR"
         fi
