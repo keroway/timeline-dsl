@@ -36,6 +36,12 @@ pub fn compile_to_ir(source: &str) -> Result<String, JsValue> {
     serde_json::to_string_pretty(&ir).map_err(|e| JsValue::from_str(&e.to_string()))
 }
 
+/// Width of a year range for auto scaling, at least 1. `abs_diff` keeps extreme
+/// ranges from overflowing `i64` before the renderer rejects them.
+fn year_span((start, end): (i64, i64)) -> f64 {
+    start.abs_diff(end).max(1) as f64
+}
+
 /// Compute auto scale (pixels-per-year) for a given year span.
 /// Targets ~1000px of total timeline width.
 /// - Upper bound 50 px/year keeps tick labels (~25px wide @ 11px font-size)
@@ -65,9 +71,7 @@ pub fn render_svg_from_source(source: &str, scale: f64) -> Result<String, JsValu
     let computed_scale = if scale > 0.0 {
         scale
     } else {
-        let range = ir.meta.range;
-        let span = (range.1 - range.0).unsigned_abs().max(1) as f64;
-        auto_scale_for_span(span)
+        auto_scale_for_span(year_span(ir.meta.range))
     };
     let render_opts = render_options_for_ir(&ir, &JsRenderOptions::new(), computed_scale);
     let svg = render_svg_only(&ir, render_opts).map_err(|e| JsValue::from_str(&e.to_string()))?;
@@ -137,6 +141,26 @@ mod tests {
     }
 
     // ─── auto_scale_for_span unit tests ───────────────────────────────────────
+
+    #[test]
+    fn year_span_covers_the_whole_i64_range() {
+        assert_eq!(year_span((i64::MIN, i64::MAX)), u64::MAX as f64);
+        assert_eq!(year_span((i64::MAX, i64::MIN)), u64::MAX as f64);
+        assert_eq!(year_span((2000, 2000)), 1.0);
+        assert_eq!(year_span((-200, 300)), 500.0);
+    }
+
+    #[test]
+    fn extreme_range_reaches_the_renderer_axis_limit() {
+        let ir = make_ir(i64::MIN, i64::MAX);
+        let scale = auto_scale_for_span(year_span(ir.meta.range));
+        let opts = render_options_for_ir(&ir, &JsRenderOptions::new(), scale);
+        let err = render_svg_only(&ir, opts).expect_err("oversized axis must be rejected");
+        assert!(
+            matches!(err, tdsl_render::RenderError::AxisTooLong { .. }),
+            "{err:?}"
+        );
+    }
 
     #[test]
     fn auto_scale_short_range_clamped_at_upper() {
@@ -1115,9 +1139,7 @@ pub fn render_svg_from_source_with_options(
     let computed_scale = if scale > 0.0 {
         scale
     } else {
-        let range = ir.meta.range;
-        let span = (range.1 - range.0).unsigned_abs().max(1) as f64;
-        auto_scale_for_span(span)
+        auto_scale_for_span(year_span(ir.meta.range))
     };
     let render_opts = render_options_for_ir(&ir, &opts, computed_scale);
     render_svg_only(&ir, render_opts).map_err(|e| JsValue::from_str(&e.to_string()))
@@ -1135,9 +1157,7 @@ pub fn render_html_from_source_with_options(
         let msgs: Vec<String> = errors.iter().map(|e| e.to_string()).collect();
         JsValue::from_str(&msgs.join("\n"))
     })?;
-    let range = ir.meta.range;
-    let span = (range.1 - range.0).unsigned_abs().max(1) as f64;
-    let scale = auto_scale_for_span(span);
+    let scale = auto_scale_for_span(year_span(ir.meta.range));
     let render_opts = render_options_for_ir(&ir, &opts, scale);
     render_html(&ir, render_opts).map_err(|e| JsValue::from_str(&e.to_string()))
 }
