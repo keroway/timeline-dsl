@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use tdsl_core::ir::{Item, Lane, TimelineIr, end_frac, start_frac};
+use tdsl_core::ir::{Item, Lane, TimelineIr, end_frac};
 use tdsl_core::lower::is_safe_color_value;
 
 use crate::RenderError;
@@ -2477,23 +2477,18 @@ fn to_year_frac_with_second(
     minute: Option<u8>,
     second: Option<u8>,
 ) -> f64 {
-    let mut frac = year as f64;
-    if let Some(m) = month {
-        frac += (m.clamp(1, 12) - 1) as f64 / 12.0;
-        if let Some(d) = day {
-            frac += (d.clamp(1, 31) - 1) as f64 / 365.25;
-            if let Some(h) = hour {
-                frac += h.min(23) as f64 / 24.0 / 365.25;
-                if let Some(min) = minute {
-                    frac += min.min(59) as f64 / 1440.0 / 365.25;
-                    if let Some(s) = second {
-                        frac += s.min(59) as f64 / 86400.0 / 365.25;
-                    }
-                }
-            }
+    let Some(month) = month else {
+        return year as f64;
+    };
+    let seconds_of_day = match (day, hour) {
+        (Some(_), Some(h)) => {
+            let minutes = u32::from(h.min(23)) * 60 + u32::from(minute.unwrap_or(0).min(59));
+            let second = minute.and(second).unwrap_or(0).min(59);
+            minutes * 60 + u32::from(second)
         }
-    }
-    frac
+        _ => 0,
+    };
+    year as f64 + tdsl_core::ir::year_offset(year, month, day.unwrap_or(1), seconds_of_day)
 }
 
 /// Fractional-year position including hour/minute/second precision (#556,
@@ -2508,10 +2503,14 @@ fn start_frac_with_second(
     minute: Option<u8>,
     second: Option<u8>,
 ) -> f64 {
-    start_frac(year, month, day)
-        + hour.unwrap_or(0).min(23) as f64 / 24.0 / 365.25
-        + minute.unwrap_or(0).min(59) as f64 / 1440.0 / 365.25
-        + second.unwrap_or(0).min(59) as f64 / 86400.0 / 365.25
+    to_year_frac_with_second(
+        year,
+        Some(month.unwrap_or(1)),
+        Some(day.unwrap_or(1)),
+        Some(hour.unwrap_or(0)),
+        Some(minute.unwrap_or(0)),
+        second,
+    )
 }
 
 /// Like [`start_frac_with_second`] but for the end endpoint of a Span/EventRange
@@ -2702,17 +2701,24 @@ fn subday_tick_count(meta: &tdsl_core::ir::Meta, scale: f64) -> f64 {
     let Some((start, end)) = subday_range_bounds_sec(meta) else {
         return 0.0;
     };
-    let year_frac = |(year, month, day, hour, minute, second): TimeTupleSec| {
-        to_year_frac_with_second(
-            year,
-            Some(month),
-            Some(day),
-            Some(hour),
-            Some(minute),
-            Some(second),
-        )
-    };
-    (year_frac(end) - year_frac(start)) * 365.25 * 24.0 * 60.0 * 60.0 / f64::from(step)
+    // 座標は月ごとに 1 日の幅が違うため、本数は座標差ではなく暦上の経過秒から数える。
+    let elapsed = calendar_seconds(end) - calendar_seconds(start);
+    // 目盛りは両端を含む。
+    (elapsed.div_euclid(i128::from(step)) + 1) as f64
+}
+
+/// Seconds since a fixed epoch in the proleptic Gregorian calendar. `i128` keeps
+/// extreme years from overflowing before the axis limits reject them.
+fn calendar_seconds((year, month, day, hour, minute, second): TimeTupleSec) -> i128 {
+    // Count years from March so that the leap day falls at the end of the year.
+    let year = i128::from(year) - i128::from(month <= 2);
+    let march_based_month = (i128::from(month) + 9) % 12;
+    let days = year * 365 + year.div_euclid(4) - year.div_euclid(100)
+        + year.div_euclid(400)
+        + (153 * march_based_month + 2) / 5
+        + i128::from(day)
+        - 1;
+    days * 86_400 + i128::from(hour) * 3_600 + i128::from(minute) * 60 + i128::from(second)
 }
 
 fn check_axis_limits(
@@ -4415,19 +4421,93 @@ mod tests {
     fn to_year_frac_with_month_and_day() {
         // month=1, day=1: オフセットなし
         assert_eq!(to_year_frac(1939, Some(1), Some(1), None, None), 1939.0);
-        // month=1, day=2: +1/365.25 オフセット
+        // month=1, day=2: 1月(31日)の 1 日分
         let d2 = to_year_frac(1939, Some(1), Some(2), None, None);
         assert!(
-            (d2 - (1939.0 + 1.0 / 365.25)).abs() < 0.0001,
+            (d2 - (1939.0 + 1.0 / 31.0 / 12.0)).abs() < 1e-9,
             "day=2 offset wrong, got {d2}"
         );
         // month=3, day=15: month offset + day offset
         let m3d15 = to_year_frac(1939, Some(3), Some(15), None, None);
-        let expected = 1939.0 + 2.0 / 12.0 + 14.0 / 365.25;
+        let expected = 1939.0 + (2.0 + 14.0 / 31.0) / 12.0;
         assert!(
-            (m3d15 - expected).abs() < 0.0001,
+            (m3d15 - expected).abs() < 1e-9,
             "month=3,day=15 wrong, got {m3d15}"
         );
+    }
+
+    /// #1244: 月末・年末・2月末をまたいでも、時刻順に座標が増える。
+    #[test]
+    fn to_year_frac_increases_across_month_boundaries() {
+        type T = (i64, u8, u8, u8, u8, u8);
+        let pairs: [(T, T); 7] = [
+            ((2024, 1, 31, 23, 0, 0), (2024, 2, 1, 0, 0, 0)),
+            ((2024, 1, 31, 23, 59, 59), (2024, 2, 1, 0, 0, 0)),
+            ((2024, 12, 31, 23, 59, 59), (2025, 1, 1, 0, 0, 0)),
+            ((2023, 2, 28, 23, 59, 59), (2023, 3, 1, 0, 0, 0)),
+            ((2024, 2, 28, 23, 59, 59), (2024, 2, 29, 0, 0, 0)),
+            ((2024, 2, 29, 23, 59, 59), (2024, 3, 1, 0, 0, 0)),
+            ((2024, 4, 30, 23, 59, 59), (2024, 5, 1, 0, 0, 0)),
+        ];
+        let frac = |(y, mo, d, h, mi, s): T| {
+            to_year_frac_with_second(y, Some(mo), Some(d), Some(h), Some(mi), Some(s))
+        };
+        for (earlier, later) in pairs {
+            assert!(
+                frac(earlier) < frac(later),
+                "{earlier:?} must be placed before {later:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn subday_tick_count_follows_calendar_days() {
+        // unit second / step 1s になる scale
+        let scale = 365.25 * 24.0 * 60.0 * 60.0 * 6.0;
+        let count = |year: i64, start: (u8, u8), end: (u8, u8)| {
+            let mut meta = mk_meta_with_unit("second", (year, year));
+            meta.range_start_month = Some(start.0);
+            meta.range_start_day = Some(start.1);
+            meta.range_start_hour = Some(0);
+            meta.range_start_minute = Some(0);
+            meta.range_start_second = Some(0);
+            meta.range_end_month = Some(end.0);
+            meta.range_end_day = Some(end.1);
+            meta.range_end_hour = Some(0);
+            meta.range_end_minute = Some(0);
+            meta.range_end_second = Some(0);
+            subday_tick_count(&meta, scale)
+        };
+        // 11 日間はどの月でも 950,400 秒 + 始点の 1 本
+        assert_eq!(count(2023, (1, 1), (1, 12)), 950_401.0);
+        assert_eq!(count(2023, (2, 1), (2, 12)), 950_401.0);
+        // 閏日をまたぐ 2 日間
+        assert_eq!(count(2024, (2, 28), (3, 1)), 172_801.0);
+        assert_eq!(count(2023, (2, 28), (3, 1)), 86_401.0);
+    }
+
+    /// #1244: イベントと時刻目盛りは、同じ日時で同じ座標になる。
+    #[test]
+    fn event_position_matches_tick_position() {
+        let ir = TimelineIr {
+            meta: mk_meta_with_unit("hour", (2024, 2025)),
+            lanes: vec![],
+            items: vec![],
+            imports: vec![],
+            sources: vec![],
+        };
+        let layout = LayoutModel::compute(&ir, RenderOptions::default()).unwrap();
+        let event_x = |month, day, hour| {
+            frac_to_x(
+                to_year_frac(2024, Some(month), Some(day), Some(hour), None),
+                layout.year_min,
+                layout.opts.scale,
+                layout.opts.left_gutter,
+            )
+        };
+        assert_eq!(layout.hour_frac_to_x(2024, 1, 31, 23), event_x(1, 31, 23));
+        assert_eq!(layout.day_frac_to_x(2024, 2, 1), event_x(2, 1, 0));
+        assert_eq!(layout.frac_year_to_x(2024, 2), event_x(2, 1, 0));
     }
 
     // ─── month_ticks テスト ──────────────────────────────────────────────

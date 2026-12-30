@@ -421,14 +421,22 @@ pub struct SourceRecord {
 
 // ─── 範囲補完ヘルパ（仕様 §1.4） ────────────────────────────────────
 
+/// 年内の位置（0.0 以上 1.0 未満）。月の頭を `(month - 1) / 12` に置き、月の中は
+/// 当月の日数で等分する。日と時刻を同じ基準にするため、月や年をまたいでも
+/// 時刻順に値が増える（#1244）。
+pub fn year_offset(year: i64, month: u8, day: u8, seconds_of_day: u32) -> f64 {
+    let month = month.clamp(1, 12);
+    let last_day = days_in_month(year, month);
+    let elapsed_days = f64::from(day.clamp(1, last_day) - 1) + f64::from(seconds_of_day) / 86_400.0;
+    (f64::from(month - 1) + elapsed_days / f64::from(last_day)) / 12.0
+}
+
 /// 範囲の **start** として `(year, month?, day?)` を fractional year に変換する。
 ///
 /// month/day が `None` の場合は年/月の頭（1月1日 / 月の1日）を採用する。
 /// Renderer の x 座標計算で使われる想定。
 pub fn start_frac(year: i64, month: Option<u8>, day: Option<u8>) -> f64 {
-    let m = month.unwrap_or(1).clamp(1, 12);
-    let d = day.unwrap_or(1).clamp(1, days_in_month(year, m));
-    year as f64 + (m - 1) as f64 / 12.0 + (d - 1) as f64 / 365.25
+    year as f64 + year_offset(year, month.unwrap_or(1), day.unwrap_or(1), 0)
 }
 
 /// 範囲の **end** として `(year, month?, day?)` を fractional year に変換する。
@@ -436,9 +444,8 @@ pub fn start_frac(year: i64, month: Option<u8>, day: Option<u8>) -> f64 {
 /// month が `None` のときは年末（12月31日）、day が `None` のときは月末日を採用する。
 pub fn end_frac(year: i64, month: Option<u8>, day: Option<u8>) -> f64 {
     let m = month.unwrap_or(12).clamp(1, 12);
-    let last_day = days_in_month(year, m);
-    let d = day.unwrap_or(last_day).clamp(1, last_day);
-    year as f64 + (m - 1) as f64 / 12.0 + (d - 1) as f64 / 365.25
+    let d = day.unwrap_or_else(|| days_in_month(year, m));
+    year as f64 + year_offset(year, m, d, 0)
 }
 
 /// 指定 `(year, month)` の最終日（うるう年考慮）。`month` は 1..=12 を想定する。
