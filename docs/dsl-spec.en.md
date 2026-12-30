@@ -552,7 +552,7 @@ tdsl render input.tdsl --output timeline.html [--format html|svg|pdf|png] [--int
   - `svg`: Standalone SVG file
   - `pdf`: PDF file (via `svg2pdf` / `usvg`, CJK fonts supported)
   - `png`: PNG raster image (resolution adjustable with `--dpi`)
-- **Interactive mode** (`--interactive`): Adds zoom, pan, full-text search, legend, and detail panel. Colors defined in `color_map` are automatically applied
+- **Interactive mode** (`--interactive`): Adds zoom, pan, label search (case-insensitive substring match on item labels), legend, and detail panel. Colors defined in `color_map` are automatically applied
 - **Static legend** (`--show-legend`, #544): Renders a legend panel listing each lane's palette color and any `color_map` tag color overrides, independent of `--interactive`. Defaults to `false` (no legend), leaving existing output unchanged.
 - **Layout**:
   - Horizontal axis: time (uses `timeline.range`)
