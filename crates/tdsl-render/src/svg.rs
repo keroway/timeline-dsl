@@ -21,6 +21,9 @@ const SVG_BASE_CSS: &str = ":where(.tdsl-root .tdsl-lane-band-even) { fill: #fff
 :where(.tdsl-root .tdsl-group-label) { font-size: 11px; fill: #555; font-weight: bold; } \
 :where(.tdsl-root .tdsl-axis-baseline) { stroke: #888; stroke-width: 1; } \
 :where(.tdsl-root .tdsl-axis-tick) { stroke: #e0e0e0; stroke-width: 1; } \
+:where(.tdsl-root .tdsl-axis-hour-tick) { stroke: #ddd; stroke-width: 1; } \
+:where(.tdsl-root .tdsl-axis-minute-tick) { stroke: #ddd; stroke-width: 1; } \
+:where(.tdsl-root .tdsl-axis-second-tick) { stroke: #ddd; stroke-width: 1; } \
 :where(.tdsl-root .tdsl-axis-text) { fill: #666; } \
 :where(.tdsl-root .tdsl-lane-label) { font-size: 13px; fill: #333; font-weight: 500; } \
 :where(.tdsl-root .tdsl-span) { fill-opacity: 0.78; stroke: #2a4d6e; stroke-width: 1; } \
@@ -2077,7 +2080,7 @@ mod tests {
         let layout = LayoutModel::compute(&ir, opts).unwrap();
         let svg = render_svg(&layout).unwrap();
         assert!(
-            svg.contains("tdsl-axis-hour-tick"),
+            svg.contains(r#"<line class="tdsl-axis-hour-tick""#),
             "expected hour tick lines in SVG: {svg}"
         );
         assert!(
@@ -2147,7 +2150,7 @@ mod tests {
         let layout = LayoutModel::compute(&ir, opts).unwrap();
         let svg = render_svg(&layout).unwrap();
         assert!(
-            svg.contains("tdsl-axis-second-tick"),
+            svg.contains(r#"<line class="tdsl-axis-second-tick""#),
             "expected second tick lines in SVG: {svg}"
         );
         assert!(
@@ -2191,9 +2194,58 @@ mod tests {
         let layout = LayoutModel::compute(&ir, opts).unwrap();
         let svg = render_svg(&layout).unwrap();
         assert!(
-            !svg.contains("tdsl-axis-second-tick"),
+            !svg.contains(r#"<line class="tdsl-axis-second-tick""#),
             "unit=hour must not render second ticks: {svg}"
         );
+    }
+
+    #[test]
+    fn svg_sub_day_tick_lines_have_a_stroke_rule() {
+        // #1234: <line> defaults to `stroke: none`, so a tick class without a
+        // stroke rule is emitted but never painted.
+        for unit in ["hour", "minute", "second"] {
+            let ir = TimelineIr {
+                meta: tdsl_core::ir::Meta {
+                    title: "Apollo 11".into(),
+                    unit: unit.into(),
+                    range: (1969, 1969),
+                    range_start_month: Some(7),
+                    range_start_day: Some(20),
+                    range_start_hour: Some(20),
+                    range_start_minute: Some(17),
+                    range_start_second: Some(0),
+                    range_end_month: Some(7),
+                    range_end_day: Some(20),
+                    range_end_hour: Some(22),
+                    range_end_minute: Some(18),
+                    range_end_second: Some(0),
+                    calendar: "proleptic_gregorian".into(),
+                    color_map: Default::default(),
+                    ..Default::default()
+                },
+                lanes: vec![],
+                items: vec![],
+                imports: vec![],
+                sources: vec![],
+            };
+            let opts = RenderOptions {
+                scale: 365.25 * 24.0 * 60.0 * 60.0,
+                ..RenderOptions::default()
+            };
+            let layout = LayoutModel::compute(&ir, opts).unwrap();
+            let svg = render_svg(&layout).unwrap();
+            let class = format!("tdsl-axis-{unit}-tick");
+            assert!(
+                svg.contains(&format!(r#"<line class="{class}""#)),
+                "expected {unit} tick lines in SVG: {svg}"
+            );
+            assert!(
+                svg.contains(&format!(
+                    ":where(.tdsl-root .{class}) {{ stroke: #ddd; stroke-width: 1; }}"
+                )),
+                "{class} has no stroke rule: {svg}"
+            );
+        }
     }
 
     #[test]
