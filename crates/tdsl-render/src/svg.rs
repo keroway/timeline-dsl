@@ -693,17 +693,17 @@ fn render_axis_vertical(s: &mut String, layout: &LayoutModel) -> std::fmt::Resul
 
 fn render_group_headers(s: &mut String, layout: &LayoutModel) -> std::fmt::Result {
     // 各グループの先頭レーン（最も小さい y 座標 = 最上部）を特定してヘッダーを描画する。
-    // グループ名をキーに、先頭レーンの lane_y を集める。
-    let mut group_top: std::collections::HashMap<&str, f64> = std::collections::HashMap::new();
+    // 出力順を実行ごとに変えないため、レーン順の Vec に集める（#1236）。
+    let mut group_top: Vec<(&str, f64)> = Vec::new();
     for lane in &layout.lanes_ordered {
         let Some(group) = lane.group.as_deref() else {
             continue;
         };
         let center = layout.lane_y[&lane.id];
         let top = center - layout.opts.lane_height / 2.0;
-        let entry = group_top.entry(group).or_insert(top);
-        if top < *entry {
-            *entry = top;
+        match group_top.iter_mut().find(|(name, _)| *name == group) {
+            Some((_, entry)) => *entry = entry.min(top),
+            None => group_top.push((group, top)),
         }
     }
     if group_top.is_empty() {
@@ -726,7 +726,7 @@ fn render_group_headers(s: &mut String, layout: &LayoutModel) -> std::fmt::Resul
             let x2 = layout.total_width - layout.opts.right_margin;
             writeln!(
                 s,
-                r##"  <line class="tdsl-group-separator" role="presentation" x1="{x1}" y1="{y}" x2="{x2}" y2="{y}" stroke="#aaa" stroke-width="1"/>  "##,
+                r##"  <line class="tdsl-group-separator" role="presentation" x1="{x1}" y1="{y}" x2="{x2}" y2="{y}" stroke="#aaa" stroke-width="1"/>"##,
                 x1 = fmt_f(0.0),
                 y = fmt_f(*top_y),
                 x2 = fmt_f(x2),

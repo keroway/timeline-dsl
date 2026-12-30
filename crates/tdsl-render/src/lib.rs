@@ -916,6 +916,43 @@ mod tests {
     }
 
     #[test]
+    fn render_svg_group_headers_follow_lane_order() {
+        // #1236: 見出しは実行ごとに変わらず、レーン順に出力される。
+        let names = ["G5", "G2", "G7", "G1", "G6", "G3", "G8", "G4"];
+        let mut ir = grouped_ir();
+        ir.lanes = names
+            .iter()
+            .zip(1..)
+            .map(|(name, order)| Lane {
+                id: name.to_lowercase(),
+                label: format!("lane {name}"),
+                kind: "custom".into(),
+                order,
+                group: Some((*name).into()),
+                color: None,
+                source_span: None,
+            })
+            .collect();
+
+        for orientation in [Orientation::Horizontal, Orientation::Vertical] {
+            let opts = RenderOptions {
+                orientation,
+                ..RenderOptions::default()
+            };
+            let svg = render_svg_only(&ir, opts).unwrap();
+            let headers: Vec<&str> = svg
+                .lines()
+                .filter(|line| line.contains(r#"<text class="tdsl-group-label""#))
+                .map(|line| {
+                    let text = line.strip_suffix("</text>").unwrap();
+                    text.rsplit('>').next().unwrap()
+                })
+                .collect();
+            assert_eq!(headers, names);
+        }
+    }
+
+    #[test]
     fn render_svg_no_group_label_when_no_groups() {
         let ir = sample_ir();
         let svg = render_svg_only(&ir, RenderOptions::default()).unwrap();
@@ -1524,6 +1561,21 @@ mod tests {
         let file = tdsl_parser::parse(&src).unwrap();
         let ir = tdsl_core::lower::lower_static(&file).unwrap();
         let svg = render_svg_only(&ir, RenderOptions::default()).unwrap();
+        insta::assert_snapshot!(svg);
+    }
+
+    #[test]
+    fn snapshot_grouped_dynasties_svg() {
+        let src = read_example("grouped_dynasties.tdsl");
+        let file = tdsl_parser::parse(&src).unwrap();
+        let mut ir = tdsl_core::lower::lower_static(&file).unwrap();
+        // グループ見出しの回帰が目的なので、item を省き目盛りを間引いて小さく保つ（#1236）。
+        ir.items.clear();
+        let opts = RenderOptions {
+            scale: 0.4,
+            ..RenderOptions::default()
+        };
+        let svg = render_svg_only(&ir, opts).unwrap();
         insta::assert_snapshot!(svg);
     }
 
