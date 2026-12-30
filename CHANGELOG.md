@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **`group` が 2 つ以上ある年表で、SVG のグループ見出しの出力順が実行ごとに変わりうるのを修正**: レーン順に出力し、同じ入力から同じ SVG が得られる。区切り線の行末にあった不要な空白も削った（#1236）
 - **`unit hour` / `minute` / `second` の細目盛り線に stroke の指定がなく、画面に現れなかったのを修正**: 日の目盛りと同じ線を埋め込み CSS で指定し、dark / print / pastel テーマでは月の目盛りの色に合わせる（#1234）
 - **英語版 DSL 仕様の `unit` 欄が `year` だけを記載していたのを修正**: 受理する6単位、省略時の既定値 `year`、未知の値が lowering エラーになることを `docs/dsl-spec.en.md` に明記した（#1231）
 - **`render --color-map` に同じタグを複数回指定すると、先の色が警告なしで消えていたのを修正**: 対象タグを示すエラーで終了する。色が同じ重複もエラーにする。DSL の `color_map` を単一の指定で上書きする動作は変わらない（#1230）
