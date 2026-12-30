@@ -2701,18 +2701,24 @@ fn subday_tick_count(meta: &tdsl_core::ir::Meta, scale: f64) -> f64 {
     let Some((start, end)) = subday_range_bounds_sec(meta) else {
         return 0.0;
     };
-    let year_frac = |(year, month, day, hour, minute, second): TimeTupleSec| {
-        to_year_frac_with_second(
-            year,
-            Some(month),
-            Some(day),
-            Some(hour),
-            Some(minute),
-            Some(second),
-        )
-    };
-    // 1年分の幅は 31 日の月で最大 12 * 31 日に相当する（`year_offset`）。上限見積りに使う。
-    (year_frac(end) - year_frac(start)) * 12.0 * 31.0 * 24.0 * 60.0 * 60.0 / f64::from(step)
+    // 座標は月ごとに 1 日の幅が違うため、本数は座標差ではなく暦上の経過秒から数える。
+    let elapsed = calendar_seconds(end) - calendar_seconds(start);
+    // 目盛りは両端を含む。
+    (elapsed.div_euclid(i128::from(step)) + 1) as f64
+}
+
+/// Seconds since a fixed epoch in the proleptic Gregorian calendar. `i128` keeps
+/// extreme years from overflowing before the axis limits reject them.
+fn calendar_seconds((year, month, day, hour, minute, second): TimeTupleSec) -> i128 {
+    // Count years from March so that the leap day falls at the end of the year.
+    let year = i128::from(year) - i128::from(month <= 2);
+    let march_based_month = (i128::from(month) + 9) % 12;
+    let days = year * 365 + year.div_euclid(4) - year.div_euclid(100)
+        + year.div_euclid(400)
+        + (153 * march_based_month + 2) / 5
+        + i128::from(day)
+        - 1;
+    days * 86_400 + i128::from(hour) * 3_600 + i128::from(minute) * 60 + i128::from(second)
 }
 
 fn check_axis_limits(
@@ -4452,6 +4458,32 @@ mod tests {
                 "{earlier:?} must be placed before {later:?}"
             );
         }
+    }
+
+    #[test]
+    fn subday_tick_count_follows_calendar_days() {
+        // unit second / step 1s になる scale
+        let scale = 365.25 * 24.0 * 60.0 * 60.0 * 6.0;
+        let count = |year: i64, start: (u8, u8), end: (u8, u8)| {
+            let mut meta = mk_meta_with_unit("second", (year, year));
+            meta.range_start_month = Some(start.0);
+            meta.range_start_day = Some(start.1);
+            meta.range_start_hour = Some(0);
+            meta.range_start_minute = Some(0);
+            meta.range_start_second = Some(0);
+            meta.range_end_month = Some(end.0);
+            meta.range_end_day = Some(end.1);
+            meta.range_end_hour = Some(0);
+            meta.range_end_minute = Some(0);
+            meta.range_end_second = Some(0);
+            subday_tick_count(&meta, scale)
+        };
+        // 11 日間はどの月でも 950,400 秒 + 始点の 1 本
+        assert_eq!(count(2023, (1, 1), (1, 12)), 950_401.0);
+        assert_eq!(count(2023, (2, 1), (2, 12)), 950_401.0);
+        // 閏日をまたぐ 2 日間
+        assert_eq!(count(2024, (2, 28), (3, 1)), 172_801.0);
+        assert_eq!(count(2023, (2, 28), (3, 1)), 86_401.0);
     }
 
     /// #1244: イベントと時刻目盛りは、同じ日時で同じ座標になる。
