@@ -689,8 +689,12 @@ fn render_axis_vertical(s: &mut String, layout: &LayoutModel) -> std::fmt::Resul
             x2 = fmt_f(baseline_x),
         )?;
         // A year label already occupies this spot (e.g. Jan 1); don't overprint it.
-        let on_year_label = year_label_ys.iter().any(|year_y| (year_y - y).abs() < 0.5);
-        if let Some(label) = tick.label.filter(|_| !on_year_label) {
+        // `year_label_ys` is ascending, so only the first candidate needs checking.
+        let on_year_label = || {
+            let i = year_label_ys.partition_point(|year_y| *year_y <= y - 0.5);
+            year_label_ys.get(i).is_some_and(|year_y| *year_y < y + 0.5)
+        };
+        if let Some(label) = tick.label.filter(|_| !on_year_label()) {
             writeln!(
                 s,
                 r#"  <text class="tdsl-axis-text tdsl-axis-{kind}-text" x="{x}" y="{y}" text-anchor="end" dominant-baseline="middle">{label}</text>"#,
