@@ -148,7 +148,7 @@ timeline "中国王朝年表" {
 
 `unit second`（#614、ADR 0003）は `YYYY-MM-DDTHH:MM:SS` のような秒精度のタイムライン向け。`hour`/`minute` と同様に 1s→5s→15s→30s の間引きを行い、単日範囲では `HH:MM:SS`、複数日範囲では `MM-DD HH:MM:SS` 形式の軸ラベルを使う。秒・UTCオフセット（`Z` / `±HH:MM`）構文の詳細は ADR 0003 を参照。offset の有無が混在する値同士の比較は明示的エラーになる（silent fallback しない）。
 
-`color_map` で定義した色は `tdsl render` 時に自動適用される。`color_map` は hex 色（`#RGB`, `#RGBA`, `#RRGGBB`, `#RRGGBBAA`）と単純な CSS 色キーワードを受け付ける。複雑な CSS 値は安全のため renderer が無視する。高度な装飾は CLI の `--custom-css` を使う。`--color-map "war=#cc0000"` CLIフラグで上書きも可能。
+`color_map` で定義した色は `tdsl render` 時に自動適用される。`color_map` は hex 色（`#RGB`, `#RGBA`, `#RRGGBB`, `#RRGGBBAA`）と単純な CSS 色キーワードを受け付ける。複雑な CSS 値は安全のため renderer が無視する（静的凡例はそのタグの行を出さず、インタラクティブモードの凡例はタグの絞り込みトグルを残して色見本を省く）。高度な装飾は CLI の `--custom-css` を使う。`--color-map "war=#cc0000"` CLIフラグで上書きも可能。
 
 `color_map` のキーは `ident`（ASCII）または文字列リテラル（任意 Unicode）で指定できる。`tags ["戦争"]` のような非 ASCII タグに色を割り当てる場合は引用符で囲む（#551）。
 
