@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **SVG の項目説明（`<title>` / `data-tdsl-tooltip` / `aria-label`）から秒と UTC オフセットが欠落するのを修正**: 秒がある値は `13:39:15`、オフセットがある値は `Z` または `±HH:MM` を付けて表示する。秒もオフセットもない値の表示は変わらない（#1243）
 - **月末の深夜の項目が、翌月 1 日未明の項目より後ろに描画されるのを修正**: 日と時刻の位置を 1/365.25 年単位で足していたため、31 日の月の末尾が翌月の頭を追い越していた。月の頭の位置は変えず、月の中を当月の日数で等分する。このため日以下の精度の項目と目盛り、年・月精度の期間の終端の座標がわずかに変わる（#1244）
 - **composite action が `windows-latest` で `unzip: command not found` になりインストールに失敗するのを修正**: Windows 向けの zip を PowerShell の `Expand-Archive` で展開する（#1241）
 - **`--orientation vertical` で月・日・時・分・秒の目盛りとラベルが出ないのを修正**: 横向きと同じ間引き・ラベル規則で縦軸の左側に描画する。年ラベルと同じ位置（1 月 1 日など）の細目盛りラベルは省く（#1235）

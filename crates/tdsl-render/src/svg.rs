@@ -2274,6 +2274,71 @@ mod tests {
         );
     }
 
+    /// #1243: 項目の title / data-tdsl-tooltip / aria-label に秒と UTC オフセットを出す。
+    #[test]
+    fn svg_item_descriptions_include_seconds_and_utc_offset() {
+        let source = r#"
+timeline "t" {
+  unit minute;
+  range 2024-03-04T00:00Z..2024-03-05T00:00Z;
+}
+lane "l" as l { kind custom; }
+event l 2024-03-04T13:39:15Z "capture" {};
+event l 2024-03-04T12:00:00Z "zero" {};
+event l 2024-03-04T09:30+09:00 "tokyo" {};
+event_range l 2024-03-04T06:00:05-05:00..2024-03-04T07:00-05:00 "range" {};
+span l 2024-03-04T10:00:01+05:45..2024-03-04T11:00:59+05:45 "span" {};
+"#;
+        let file = tdsl_parser::parse(source).unwrap();
+        let ir = tdsl_core::lower::lower_static(&file).unwrap();
+        let svg =
+            render_svg(&LayoutModel::compute(&ir, RenderOptions::default()).unwrap()).unwrap();
+        for (kind, label, date) in [
+            ("Event", "capture", "2024 Mar 4 13:39:15Z"),
+            ("Event", "zero", "2024 Mar 4 12:00:00Z"),
+            ("Event", "tokyo", "2024 Mar 4 09:30+09:00"),
+            (
+                "Event range",
+                "range",
+                "2024 Mar 4 06:00:05-05:00〜2024 Mar 4 07:00-05:00",
+            ),
+            (
+                "Span",
+                "span",
+                "2024 Mar 4 10:00:01+05:45〜2024 Mar 4 11:00:59+05:45",
+            ),
+        ] {
+            // 出力先ごとに検証する。title 要素は1項目に複数あるため、件数では区別できない。
+            for expected in [
+                format!("<title>{label}\n{date}\n"),
+                format!(r#"data-tdsl-tooltip="{label}&#10;{date}&#10;"#),
+                format!(r#"aria-label="{kind}: {label}, {date}, "#),
+            ] {
+                assert!(svg.contains(&expected), "expected {expected}: {svg}");
+            }
+        }
+    }
+
+    /// #1243: オフセットも秒も持たない分精度の表示は変えない。
+    #[test]
+    fn svg_item_descriptions_keep_minute_precision_format() {
+        let source = r#"
+timeline "t" {
+  unit minute;
+  range 2024-03-04T00:00..2024-03-05T00:00;
+}
+lane "l" as l { kind custom; }
+event l 2024-03-04T13:39 "capture" {};
+"#;
+        let file = tdsl_parser::parse(source).unwrap();
+        let ir = tdsl_core::lower::lower_static(&file).unwrap();
+        let svg =
+            render_svg(&LayoutModel::compute(&ir, RenderOptions::default()).unwrap()).unwrap();
+        assert!(svg.contains("2024 Mar 4 13:39"), "{svg}");
+        assert!(!svg.contains("2024 Mar 4 13:39:"), "{svg}");
+        assert!(!svg.contains("2024 Mar 4 13:39Z"), "{svg}");
+    }
+
     #[test]
     fn svg_second_ticks_empty_for_non_second_unit() {
         // unit=hour must not emit second ticks even if range_*_second happens
