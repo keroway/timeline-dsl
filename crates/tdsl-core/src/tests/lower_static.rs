@@ -428,9 +428,9 @@ fn ir_start_frac_year_only_uses_jan_first() {
 
 #[test]
 fn ir_end_frac_year_only_uses_year_end() {
-    // 1939-12-31 → 1939 + 11/12 + 30/365.25
+    // 1939-12-31 → 1939 + (11 + 30/31) / 12
     let v = ir::end_frac(1939, None, None);
-    let expected = 1939.0 + 11.0 / 12.0 + 30.0 / 365.25;
+    let expected = 1939.0 + (11.0 + 30.0 / 31.0) / 12.0;
     assert!(
         (v - expected).abs() < 1e-9,
         "end_frac year-only: got {v}, expected {expected}"
@@ -439,14 +439,14 @@ fn ir_end_frac_year_only_uses_year_end() {
 
 #[test]
 fn ir_end_frac_year_month_uses_month_end() {
-    // 1939-02 → 1939 + 1/12 + 27/365.25（1939は非うるう年で28日）
+    // 1939-02 → 1939 + (1 + 27/28) / 12（1939は非うるう年で28日）
     let v = ir::end_frac(1939, Some(2), None);
-    let expected = 1939.0 + 1.0 / 12.0 + 27.0 / 365.25;
+    let expected = 1939.0 + (1.0 + 27.0 / 28.0) / 12.0;
     assert!((v - expected).abs() < 1e-9);
 
     // 1940-02 → うるう年の29日
     let v = ir::end_frac(1940, Some(2), None);
-    let expected = 1940.0 + 1.0 / 12.0 + 28.0 / 365.25;
+    let expected = 1940.0 + (1.0 + 28.0 / 29.0) / 12.0;
     assert!((v - expected).abs() < 1e-9);
 }
 

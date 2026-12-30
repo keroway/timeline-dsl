@@ -1,6 +1,5 @@
 ---
 source: crates/tdsl-render/src/lib.rs
-assertion_line: 1516
 expression: svg
 ---
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 280" width="240" height="280" role="img" aria-label="timeline" class="tdsl-root">
@@ -18,7 +17,7 @@ expression: svg
   <text class="tdsl-lane-label" data-lane="war" x="112" y="70" text-anchor="end" dominant-baseline="middle">戦争</text>
   <text class="tdsl-lane-label" data-lane="politics" x="112" y="170" text-anchor="end" dominant-baseline="middle">政治</text>
   <text class="tdsl-lane-label" data-lane="society" x="112" y="230" text-anchor="end" dominant-baseline="middle">社会</text>
-  <g class="tdsl-item tdsl-item-event-range" role="group" aria-label="Event range: 第一次世界大戦, 1914〜1918, tags: war, wwi, id: range:wwi, Lane: 戦争" tabindex="0" data-tdsl-tooltip="第一次世界大戦&#10;1914〜1918&#10;tags: war, wwi&#10;id: range:wwi" data-lane="war" data-tags="war,wwi" data-tags-json="[&quot;war&quot;,&quot;wwi&quot;]"><rect class="tdsl-event-range" style="fill:var(--tdsl-lane-0, #4682B4);fill-opacity:0.75;" x="148" y="84" width="10.00" height="10" rx="2"><title>第一次世界大戦
+  <g class="tdsl-item tdsl-item-event-range" role="group" aria-label="Event range: 第一次世界大戦, 1914〜1918, tags: war, wwi, id: range:wwi, Lane: 戦争" tabindex="0" data-tdsl-tooltip="第一次世界大戦&#10;1914〜1918&#10;tags: war, wwi&#10;id: range:wwi" data-lane="war" data-tags="war,wwi" data-tags-json="[&quot;war&quot;,&quot;wwi&quot;]"><rect class="tdsl-event-range" style="fill:var(--tdsl-lane-0, #4682B4);fill-opacity:0.75;" x="148" y="84" width="9.99" height="10" rx="2"><title>第一次世界大戦
 1914〜1918
 tags: war, wwi
 id: range:wwi</title></rect></g>
