@@ -124,8 +124,11 @@ pub fn lint_issues(file: &tdsl_parser::ast::File, source: &str) -> Vec<LintIssue
     // タイプごと診断から呼ばれるため、二乗コストがそのまま体感に出る。
     let line_offsets = crate::lower::build_line_offsets(source);
 
-    for stmt in &file.statements {
+    for (stmt, auto_id) in file.statements.iter().zip(plan_auto_ids(file)) {
         let line = line_from_offset(&line_offsets, stmt.span.start);
+        if let Some(auto) = &auto_id {
+            issues.push(missing_id_issue(auto, line));
+        }
         match &stmt.node {
             Statement::Span(s) => {
                 lint_item_common(
@@ -320,29 +323,19 @@ fn lint_item_common(
         });
     }
 
-    match props.id.as_deref().filter(|id| !id.trim().is_empty()) {
-        // 欠落判定は trim 後、重複判定は元の文字列（lowering の register_static_id と一致させる, #1107）
-        Some(id) => {
-            if let Some(first_line) = seen_ids.get(id) {
-                issues.push(LintIssue {
-                    code: "duplicate_id".to_string(),
-                    severity: LintSeverity::Error,
-                    line,
-                    message: format!("id `{id}` duplicates line {first_line}"),
-                    fixable: false,
-                });
-            } else {
-                seen_ids.insert(id.to_string(), line);
-            }
-        }
-        None => {
+    // 欠落判定は trim 後、重複判定は元の文字列（lowering の register_static_id と一致させる, #1107）
+    // 欠落の報告（missing_id）は呼び出し側が `plan_auto_ids` の結果から作る。
+    if let Some(id) = props.id.as_deref().filter(|id| !id.trim().is_empty()) {
+        if let Some(first_line) = seen_ids.get(id) {
             issues.push(LintIssue {
-                code: "missing_id".to_string(),
-                severity: LintSeverity::Warning,
+                code: "duplicate_id".to_string(),
+                severity: LintSeverity::Error,
                 line,
-                message: "id is missing".to_string(),
-                fixable: true,
+                message: format!("id `{id}` duplicates line {first_line}"),
+                fixable: false,
             });
+        } else {
+            seen_ids.insert(id.to_string(), line);
         }
     }
 }
@@ -425,71 +418,22 @@ pub fn apply_lint_fixes(file: &mut tdsl_parser::ast::File) -> usize {
     use tdsl_parser::ast::Statement;
 
     let mut fixed = 0usize;
-    let mut used_ids = std::collections::HashSet::new();
-    for stmt in &file.statements {
-        match &stmt.node {
-            Statement::Span(s) => {
-                if let Some(id) = s
-                    .props
-                    .id
-                    .as_deref()
-                    .map(str::trim)
-                    .filter(|id| !id.is_empty())
-                {
-                    used_ids.insert(id.to_string());
-                }
-            }
-            Statement::Event(e) => {
-                if let Some(id) = e
-                    .props
-                    .id
-                    .as_deref()
-                    .map(str::trim)
-                    .filter(|id| !id.is_empty())
-                {
-                    used_ids.insert(id.to_string());
-                }
-            }
-            Statement::EventRange(er) => {
-                if let Some(id) = er
-                    .props
-                    .id
-                    .as_deref()
-                    .map(str::trim)
-                    .filter(|id| !id.is_empty())
-                {
-                    used_ids.insert(id.to_string());
-                }
-            }
-            _ => {}
-        }
-    }
+    // range の入れ替え前に決める。`build` が出力していた ID は元の start 由来（#1265）。
+    let auto_ids = plan_auto_ids(file);
 
-    for stmt in &mut file.statements {
-        match &mut stmt.node {
+    for (stmt, auto_id) in file.statements.iter_mut().zip(auto_ids) {
+        let id_slot = match &mut stmt.node {
             Statement::Span(s) => {
                 fixed += fix_tags(&mut s.props.tags);
                 if should_swap_range(&s.start, &s.end, s.end_open) {
                     std::mem::swap(&mut s.start, &mut s.end);
                     fixed += 1;
                 }
-                fixed += ensure_item_id(
-                    "span",
-                    &s.lane_ref,
-                    s.start.year(),
-                    &mut s.props.id,
-                    &mut used_ids,
-                );
+                &mut s.props.id
             }
             Statement::Event(e) => {
                 fixed += fix_tags(&mut e.props.tags);
-                fixed += ensure_item_id(
-                    "event",
-                    &e.lane_ref,
-                    e.time.year(),
-                    &mut e.props.id,
-                    &mut used_ids,
-                );
+                &mut e.props.id
             }
             Statement::EventRange(er) => {
                 fixed += fix_tags(&mut er.props.tags);
@@ -497,15 +441,13 @@ pub fn apply_lint_fixes(file: &mut tdsl_parser::ast::File) -> usize {
                     std::mem::swap(&mut er.start, &mut er.end);
                     fixed += 1;
                 }
-                fixed += ensure_item_id(
-                    "event_range",
-                    &er.lane_ref,
-                    er.start.year(),
-                    &mut er.props.id,
-                    &mut used_ids,
-                );
+                &mut er.props.id
             }
-            _ => {}
+            _ => continue,
+        };
+        if let Some(auto) = auto_id.filter(|auto| !auto.taken) {
+            *id_slot = Some(auto.id);
+            fixed += 1;
         }
     }
 
@@ -551,32 +493,70 @@ fn fix_tags(tags: &mut Vec<String>) -> usize {
     }
 }
 
-fn ensure_item_id(
-    prefix: &str,
-    lane: &str,
-    anchor: i64,
-    id_slot: &mut Option<String>,
-    used_ids: &mut std::collections::HashSet<String>,
-) -> usize {
-    if let Some(existing) = id_slot
-        .as_deref()
-        .map(str::trim)
-        .filter(|id| !id.is_empty())
-    {
-        used_ids.insert(existing.to_string());
-        return 0;
-    }
+/// id の無い項目に `lower` が付ける自動 ID。
+struct AutoId {
+    id: String,
+    /// 他の項目が同じ ID を使う。lowering はこれを重複エラーにするため、
+    /// `--fix` も連番で回避せず、書き手に `id` の指定を任せる。
+    taken: bool,
+}
 
-    let base = format!("{prefix}:{lane}:{anchor}");
-    let mut candidate = base.clone();
-    let mut i = 2usize;
-    while used_ids.contains(&candidate) {
-        candidate = format!("{base}_{i}");
-        i += 1;
+/// `file.statements` と同じ並びで、id の無い項目の自動 ID を返す。
+///
+/// 形式と重複判定は lowering（`lower/static_items.rs`）に揃える（#1265）。
+fn plan_auto_ids(file: &tdsl_parser::ast::File) -> Vec<Option<AutoId>> {
+    use tdsl_parser::ast::Statement;
+
+    let items: Vec<_> = file
+        .statements
+        .iter()
+        .map(|stmt| match &stmt.node {
+            Statement::Span(s) => Some(("span", &s.lane_ref, &s.start, &s.props.id)),
+            Statement::Event(e) => Some(("event", &e.lane_ref, &e.time, &e.props.id)),
+            Statement::EventRange(er) => {
+                Some(("event_range", &er.lane_ref, &er.start, &er.props.id))
+            }
+            _ => None,
+        })
+        .collect();
+
+    let has_id = |id: &&String| !id.trim().is_empty();
+    let mut used_ids: std::collections::HashSet<String> = items
+        .iter()
+        .flatten()
+        .filter_map(|(_, _, _, id)| id.as_ref().filter(has_id).cloned())
+        .collect();
+
+    items
+        .into_iter()
+        .map(|item| {
+            let (prefix, lane, time, id) = item?;
+            if id.as_ref().filter(has_id).is_some() {
+                return None;
+            }
+            let id = format!("{prefix}:{lane}:{}", crate::lower::format_id_time(time));
+            let taken = !used_ids.insert(id.clone());
+            Some(AutoId { id, taken })
+        })
+        .collect()
+}
+
+fn missing_id_issue(auto: &AutoId, line: usize) -> LintIssue {
+    let message = if auto.taken {
+        format!(
+            "id is missing and the auto id `{}` is already used; set `id` manually",
+            auto.id
+        )
+    } else {
+        "id is missing".to_string()
+    };
+    LintIssue {
+        code: "missing_id".to_string(),
+        severity: LintSeverity::Warning,
+        line,
+        message,
+        fixable: !auto.taken,
     }
-    used_ids.insert(candidate.clone());
-    *id_slot = Some(candidate);
-    1
 }
 
 #[cfg(test)]
@@ -1299,6 +1279,60 @@ event a 10 "E" {};
                 );
             }
         }
+    }
+
+    fn built_ids(source: &str) -> Vec<String> {
+        let file = tdsl_parser::parse(source).unwrap();
+        let ir = crate::lower::lower_static(&file).unwrap();
+        ir.items
+            .iter()
+            .map(|item| match item {
+                crate::ir::Item::Span { id, .. }
+                | crate::ir::Item::Event { id, .. }
+                | crate::ir::Item::EventRange { id, .. } => id.clone(),
+            })
+            .collect()
+    }
+
+    #[test]
+    fn fix_keeps_the_ids_build_outputs() {
+        // 日・日時・オフセット付き、反転した range、前後に空白のある明示 ID（#1265）。
+        let src = r#"
+timeline "T" { unit day; range 2000..2001; }
+lane "A" as a { kind custom; }
+event a 2000-06-15 "date" {};
+event a 2000-06 "month" {};
+event a 2000-06-15T10:30 "datetime" {};
+event a 2000-06-15T10:30:45+09:00 "offset" {};
+span a 2000-01-01..2000-02-01 "span" {};
+span a 2000-09-01..2000-03-01 "reversed" {};
+event_range a 2000-04-01T00:00Z..2000-05-01T00:00Z "range" {};
+event a 2000-07-01 "padded" { id " event:a:2000-08-01 "; };
+event a 2000-08-01 "no clash" {};
+"#;
+        let fixed = fix_source(src).unwrap().expect("fix should apply");
+        assert_eq!(built_ids(&fixed), built_ids(src), "{fixed}");
+    }
+
+    #[test]
+    fn fix_leaves_colliding_auto_id_unassigned() {
+        // build が重複エラーにする入力は、連番で回避しない（#1265）。
+        let src = r#"
+timeline "T" { unit day; range 2000..2001; }
+lane "A" as a { kind custom; }
+event a 2000-06-15 "first" {};
+event a 2000-06-15 "second" {};
+"#;
+        let fixed = fix_source(src).unwrap().expect("first item is fixable");
+        assert_eq!(fixed.matches("event:a:2000-06-15").count(), 1, "{fixed}");
+
+        let file = tdsl_parser::parse(src).unwrap();
+        let fixable: Vec<bool> = lint_issues(&file, src)
+            .iter()
+            .filter(|issue| issue.code == "missing_id")
+            .map(|issue| issue.fixable)
+            .collect();
+        assert_eq!(fixable, [true, false]);
     }
 
     // ─── fix_source（パース→修正→再 emit）ケース ───────────────────────────────
