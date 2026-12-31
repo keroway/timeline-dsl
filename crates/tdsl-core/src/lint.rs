@@ -527,18 +527,23 @@ fn plan_auto_ids(file: &tdsl_parser::ast::File) -> Vec<Option<AutoId>> {
         .filter_map(|(_, _, _, id)| id.as_ref().filter(has_id).cloned())
         .collect();
 
-    items
-        .into_iter()
-        .map(|item| {
-            let (prefix, lane, time, id) = item?;
-            if id.as_ref().filter(has_id).is_some() {
-                return None;
+    let mut plan: Vec<Option<AutoId>> = items.iter().map(|_| None).collect();
+    // `id` の無い項目が先に取る。`id ""` は lowering では明示 ID なので、
+    // 先に取らせると、build が自動 ID を付けていた項目が衝突する。
+    for blank_pass in [false, true] {
+        for (slot, item) in plan.iter_mut().zip(&items) {
+            let Some((prefix, lane, time, id)) = item else {
+                continue;
+            };
+            if id.as_ref().filter(has_id).is_some() || id.is_some() != blank_pass {
+                continue;
             }
             let id = format!("{prefix}:{lane}:{}", crate::lower::format_id_time(time));
             let taken = !used_ids.insert(id.clone());
-            Some(AutoId { id, taken })
-        })
-        .collect()
+            *slot = Some(AutoId { id, taken });
+        }
+    }
+    plan
 }
 
 fn missing_id_issue(auto: &AutoId, line: usize) -> LintIssue {
@@ -1311,6 +1316,19 @@ event a 2000-07-01 "padded" { id " event:a:2000-08-01 "; };
 event a 2000-08-01 "no clash" {};
 "#;
         let fixed = fix_source(src).unwrap().expect("fix should apply");
+        assert_eq!(built_ids(&fixed), built_ids(src), "{fixed}");
+    }
+
+    #[test]
+    fn fix_does_not_let_blank_id_take_the_id_of_an_item_without_one() {
+        // `id ""` は build では明示 ID。後ろの項目の自動 ID を奪わない（#1265）。
+        let src = r#"
+timeline "T" { unit day; range 2000..2001; }
+lane "A" as a { kind custom; }
+event a 2000-06-15 "first" { id ""; };
+event a 2000-06-15 "second" {};
+"#;
+        let fixed = fix_source(src).unwrap().expect("second item is fixable");
         assert_eq!(built_ids(&fixed), built_ids(src), "{fixed}");
     }
 
