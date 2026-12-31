@@ -601,6 +601,28 @@ apply missing_tmpl to missing_import { lane d; }
     }
 }
 
+// ─── validate_omitted_range テスト（#1269）───────────────────────────
+
+/// `range` の省略は W213 で報告し、メッセージに実際の既定値を含める。
+#[test]
+fn omitted_range_is_reported_with_the_default_used_by_lowering() {
+    let src = r#"timeline "t" { unit year; }"#;
+    let file = tdsl_parser::parse(src).unwrap();
+    let diag = validate::validate_omitted_range(&file).expect("W213");
+    assert_eq!(diag.code, "W213");
+    let ir = crate::lower::lower_static(&file).unwrap();
+    let (start, end) = ir.meta.range;
+    assert!(diag.message.contains(&format!("{start}..{end}")));
+    assert!(catalog_codes('W').contains(diag.code));
+}
+
+#[test]
+fn explicit_range_is_not_reported_as_omitted() {
+    let src = r#"timeline "t" { unit year; range 0..2000; }"#;
+    let file = tdsl_parser::parse(src).unwrap();
+    assert!(validate::validate_omitted_range(&file).is_none());
+}
+
 // ─── 診断コードとカタログの対応（#748）──────────────────────────────────
 
 /// `docs/error-catalog.md` の見出しから診断コードを抜き出す。

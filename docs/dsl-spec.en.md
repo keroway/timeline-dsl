@@ -127,7 +127,7 @@ timeline "Chinese Dynasties" {
 |---|---|---|
 | `title` | Optional | Display title of the timeline |
 | `unit` | Optional | Time unit (`year`, `month`, `day`, `hour`, `minute`, `second`). Defaults to `year` when omitted. Any other value is a lowering error |
-| `range` | Optional | Display range in `start..end` format. Negative values are BCE |
+| `range` | Optional | Display range in `start..end` format. Negative values are BCE. Defaults to `0..2000` when omitted, and warning W213 is reported |
 | `calendar` | Optional | Calendar system. Only `proleptic_gregorian` (the default) is supported; any other value is rejected with E119 |
 | `color_map` | Optional | Tag-to-color mapping. Define multiple entries as `tag_name: "#hex_color_code";` |
 

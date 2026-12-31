@@ -11,6 +11,7 @@ use tdsl_wikidata::WikidataClient;
 use crate::ir::{SourceSpan, TimelineIr};
 
 use context::LoweringContext;
+pub(crate) use declarations::DEFAULT_TIMELINE_RANGE;
 pub use static_items::is_safe_color_value;
 
 /// Lower a parsed AST into the canonical IR (static items only, no Wikidata).

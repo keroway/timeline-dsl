@@ -137,6 +137,10 @@ pub(crate) fn load_ir(
         eprintln!("Warning: {w}");
     }
 
+    if let Some(d) = tdsl_core::validate::validate_omitted_range(&file) {
+        let (line, _col) = tdsl_parser::byte_offset_to_line_col(&source, d.span.start);
+        eprintln!("Warning [{}] line {line}: {}", d.code, d.message);
+    }
     let warnings = tdsl_core::validate::validate(&ir);
     for w in &warnings {
         eprintln!("Warning: {w}");

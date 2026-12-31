@@ -119,7 +119,9 @@ fn format_time(t: TimeParts) -> String {
     }
 }
 
-/// AST（lowering 前）レベルで検出できる参照エラー。`span` はソース内のバイト範囲。
+/// AST（lowering 前）レベルで検出できる診断。`span` はソース内のバイト範囲。
+///
+/// 主な用途は参照エラーだが、[`validate_omitted_range`] の警告にも使う。
 ///
 /// `map` / `apply` ブロックの参照のうち、**ネットワーク（Wikidata 取得）を要しない**
 /// 静的に判定可能な参照ミスを表す。具体的には lowering Pass 4 が
@@ -209,6 +211,28 @@ pub fn validate_static_references(file: &ast::File) -> Vec<ReferenceDiagnostic> 
         }
     }
     diags
+}
+
+/// `timeline` ブロックが `range` を省略し、既定の表示範囲が使われることを報告する。
+///
+/// 既定値は IR 上では明示指定と区別できないため、AST から判定する。
+pub fn validate_omitted_range(file: &ast::File) -> Option<ReferenceDiagnostic> {
+    // 複数の `timeline` は lowering がエラーにするため、最初の 1 件だけを見る。
+    let (timeline, span) = file.statements.iter().find_map(|stmt| match &stmt.node {
+        ast::Statement::Timeline(t) => Some((t, stmt.span)),
+        _ => None,
+    })?;
+    if timeline.range.is_some() {
+        return None;
+    }
+    let (start, end) = crate::lower::DEFAULT_TIMELINE_RANGE;
+    Some(ReferenceDiagnostic {
+        code: "W213",
+        message: format!(
+            "timeline.range is omitted; the default range {start}..{end} is used and items outside it are not rendered in full"
+        ),
+        span,
+    })
 }
 
 /// 診断メッセージと、対応するアイテムのソース位置（あれば）を保持する構造体。

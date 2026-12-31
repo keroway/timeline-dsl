@@ -6,6 +6,9 @@ use crate::ir::{Meta, SUPPORTED_CALENDAR, TimelineUnit, supported_timeline_units
 use super::compare_time_values;
 use super::context::LoweringContext;
 
+/// `timeline.range` を省略したときの表示範囲。省略は W213 で報告する。
+pub(crate) const DEFAULT_TIMELINE_RANGE: (i64, i64) = (0, 2000);
+
 /// import ブロック内の各 item が `<import>.<name>` で参照される名前（宣言順）。
 /// Pass 1 の重複検査と Pass 3 の解決で同じ規則を使う。
 pub(super) fn import_item_names(items: &[ast::ImportItem]) -> Vec<String> {
@@ -79,7 +82,7 @@ impl LoweringContext {
                             r.end.offset_minutes(),
                         ),
                         None => (
-                            (0, 2000),
+                            DEFAULT_TIMELINE_RANGE,
                             None,
                             None,
                             None,
