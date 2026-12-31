@@ -2443,6 +2443,66 @@ timeline "t" {
         assert_eq!(parse_claim_offset(".year").unwrap(), None);
     }
 
+    // ─── キーワードの語境界（#1270） ───
+
+    #[test]
+    fn keyword_glued_to_next_word_is_rejected() {
+        for src in [
+            r#"eventa 2020 "x" {};"#,
+            r#"spana 2000..2010 "s" {};"#,
+            r#"event_rangea 2000..2010 "r" {};"#,
+            r#"lane "A" asa { }"#,
+            r#"lane "A" as a { kindperson; }"#,
+            r#"lane "A" as a { order1; }"#,
+            r#"timeline "T" { unitday; }"#,
+            r#"timeline "T" { range2000..2100; }"#,
+            r#"timeline "T" { calendarproleptic_gregorian; }"#,
+            r#"event a 2020 "x" { originfoo; };"#,
+            r#"event a 2020 "x" { sourcewd:Q1; };"#,
+            r#"importwikidata as wd { }"#,
+            r#"import wikidata aswd { }"#,
+            r#"import wikidata as wd { entityQ1; }"#,
+            r#"import wikidata as wd { entity Q1 asa; }"#,
+            r#"import wikidata as wd { query "q" asa; }"#,
+            r#"import wikidata as wd { policykeep_manual; }"#,
+            r#"import wikidata as wd { policyfield_priority { } }"#,
+            r#"mapwd.x to span { }"#,
+            r#"map wd.x tospan { }"#,
+            r#"map wd.x to span { lanea; }"#,
+            r#"map wd.x to span { startclaim(P571); }"#,
+            r#"map wd.x to span { endclaim(P576); }"#,
+            r#"map wd.x to event { timeclaim(P585); }"#,
+            r#"map wd.x to span { labellabel@ja; }"#,
+            r#"map wd.x to span { filterclaim(P1) != null; }"#,
+            r#"map wd.x to span { expandclaim(P39); }"#,
+            r#"template "t" asx to span { }"#,
+            r#"template "t" tospan { }"#,
+            r#"applyt to wd { }"#,
+            r#"apply t towd { }"#,
+        ] {
+            assert!(
+                matches!(parse(src), Err(error::ParseError::Syntax(_))),
+                "構文エラーになるべき: {src}"
+            );
+        }
+    }
+
+    #[test]
+    fn keyword_followed_by_punctuation_or_comment_is_accepted() {
+        for src in [
+            r#"timeline"T"{title"X";unit year;range 0..10;color_map{a:"red";}}"#,
+            r#"lane"A"as a{kind custom;order -1;color"red";}"#,
+            r#"group"G"{lane"A"{}}"#,
+            r#"event a 5"E"{tags["t"];id"i";note"n";link"https://example.com";};"#,
+            r#"map wd.x to span{lane a;tags["t"];filter(claim(P1)!=null);}"#,
+            r#"map wd.x to span{filter!(claim(P1)==null);}"#,
+            r#"import wikidata as wd{query"q"as a;policy field_priority{label:manual;}}"#,
+            "lane \"A\" as/**/a { order// c\n1; }",
+        ] {
+            parse(src).unwrap_or_else(|e| panic!("受理されるべき: {e:?} ({src})"));
+        }
+    }
+
     // ─── 重複プロパティ（#957） ───
 
     fn assert_duplicate_property(src: &str, expected: &str) {
