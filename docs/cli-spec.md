@@ -435,6 +435,8 @@ tdsl scaffold wikidata \
   --target span
 ```
 
+開始と終了の claim の組も point in time（P585）も使えないエンティティは `event` になり、実際に持つ時刻 claim を P571 → P585 → P580 → P569 → P582 → P576 → P570 の順に選びます（選んだ claim は行末コメントに書きます）。時刻 claim が 1 つも無い場合は `<QID>: no usable time claim (...)` のエラーで終了します。
+
 マッピングに使う時刻 claim（P569 / P570 / P571 / P576 / P580 / P582 / P585）が変換不能な値（不正な年・月・日など）を持つ場合、range を黙って `0..2000` にせず、`<QID>: invalid time claim <PID>: ...` のエラーで終了します。
 
 ---

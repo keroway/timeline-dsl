@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **`scaffold wikidata` が、エンティティに無い P571 を参照する map を生成して項目が出ないのを修正**: 開始と終了の組も P585 も使えないときは、エンティティが持つ時刻 claim（P571、P585、P580、P569、P582、P576、P570 の順）を選び、行末コメントにも書く。時刻 claim が 1 つも無いエンティティはエラーにする。P571 を持つエンティティの出力は変わらない（#1262）
 - **import が `ja` / `en` のラベルしか取得せず、`label@fr` などが解決できないのを修正**: `map` / `template` の `label` と `filter` が参照する言語も取得する。`ja` / `en` だけを使うファイルが渡す言語一覧は変わらず、既存のキャッシュはそのまま使われる（#1261）
 - **`import-csv` が `start` / `end` / `time` / `source` / `origin` 列の `//` や `/* */` 以降を無警告で切り捨てるのを修正**: 行番号と列名を示すエラーで拒否する。`tdsl-parser` の単独リテラル用の関数（`parse_time_literal` / `parse_source_ref_literal` / `parse_ident_literal`）もコメントを含む入力をエラーにする（#1258）
 - **`tdsl lint` が時刻付きの存在しない日付（`2024-02-30T12:00` など）を `invalid_calendar_date` として報告しないのを修正**: 秒や UTC オフセットの有無を含む全形式で暦日を検査する（#1257）
