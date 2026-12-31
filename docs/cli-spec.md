@@ -684,6 +684,9 @@ CSV writer/reader が自動でクォート/デコードする）に任せたプ�
 `import-csv` の往復で値が変わらない）。`lane` / `type` / 時刻 / `tags` などの構文列は
 前後空白を除去します。空白のみの `label` は `label must not be empty` で拒否されます。
 
+`lane` / `start` / `end` / `time` / `source` / `origin` の各列に DSL のコメント（`//`、
+`/* */`）が含まれる場合は、切り捨てずに行番号と列名を示すエラーで拒否します（#1258）。
+
 ### `tags` 列のエンコーディング（#885, #954）
 
 `tags` 列は `|` を区切り文字とし、`export-csv` / `import-csv` の往復でタグ配列が

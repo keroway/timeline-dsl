@@ -308,15 +308,10 @@ pub(crate) fn parse_csv_items(path: &std::path::Path) -> Result<Vec<ImportedCsvI
             return Err(format!("CSV row {row_no}: lane must not be empty"));
         }
         // #1049: lane はそのまま DSL へ展開されるため、識別子として妥当か検証する。
-        let parsed_lane = tdsl_parser::parse_ident_literal(&lane).map_err(|e| {
+        // コメントを含むセルもここで拒否される（#1164, #1258）。
+        tdsl_parser::parse_ident_literal(&lane).map_err(|e| {
             format!("CSV row {row_no}: lane must be a valid identifier, got `{lane}`: {e}")
         })?;
-        // #1164: 文法はコメントを読み飛ばすため、識別子部分がセル全体と一致することも要求する。
-        if parsed_lane != lane {
-            return Err(format!(
-                "CSV row {row_no}: lane must be a valid identifier without comments, got `{lane}`"
-            ));
-        }
 
         let label = get_raw("label")?;
         if label.trim().is_empty() {

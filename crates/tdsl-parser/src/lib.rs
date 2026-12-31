@@ -24,12 +24,33 @@ pub fn parse(source: &str) -> Result<ast::File, error::ParseError> {
     Ok(file)
 }
 
+/// 単独リテラルの一致範囲が入力全体を覆うことを確認する（#1258）。
+///
+/// pest はトークンの前後のコメントを暗黙に読み飛ばすため、この確認がないと
+/// `2024//12/31` が `2024` として無警告で受理される。
+fn ensure_whole_literal(
+    pair: &pest::iterators::Pair<'_, Rule>,
+    input: &str,
+) -> Result<(), error::ParseError> {
+    if pair.as_str() == input {
+        return Ok(());
+    }
+    Err(error::ParseError::Syntax(
+        pest::error::Error::new_from_span(
+            pest::error::ErrorVariant::CustomError {
+                message: "comments are not allowed in a standalone literal".to_string(),
+            },
+            pair.as_span(),
+        ),
+    ))
+}
+
 /// 単独の時刻リテラル文字列を [`ast::TimeValue`] にパースする。
 ///
 /// `YYYY-MM-DDTHH:MM[:SS][Z|±HH:MM]`、`YYYY-MM-DD`、`YYYY-MM`、`YYYY` に対応し、
 /// 月 1〜12 / 日 1〜31 / 時 0〜23 / 分・秒 0〜59 / offset -14:00〜+14:00 の
 /// 範囲外は `ParseError` を返す。前後の空白は許容して除去するが、
-/// 文字列内部に余計なトークンがある場合は拒否する。
+/// 文字列内部に余計なトークンやコメントがある場合は拒否する。
 /// `tdsl import-csv` など、DSL 本文の外部で時刻文字列を解釈する経路から利用する。
 pub fn parse_time_literal(s: &str) -> Result<ast::TimeValue, error::ParseError> {
     let trimmed = s.trim();
@@ -47,13 +68,14 @@ pub fn parse_time_literal(s: &str) -> Result<ast::TimeValue, error::ParseError> 
             rule: "time_literal_only: missing time_value".to_string(),
             location: "0:0".to_string(),
         })?;
+    ensure_whole_literal(&time_value_pair, trimmed)?;
     builder::parse_time_value(time_value_pair)
 }
 
 /// 単独の `source_ref` 文字列（`<prefix>:<qid>` 形式、例: `wd:Q7209`）を
 /// [`ast::SourceRef`] にパースする。
 ///
-/// 前後の空白は許容して除去するが、文字列内部に余計なトークンがある場合は拒否する。
+/// 前後の空白は許容して除去するが、文字列内部に余計なトークンやコメントがある場合は拒否する。
 /// `tdsl import-csv` の `source` 列（#608）など、DSL 本文の外部で source_ref 文字列を
 /// 解釈する経路から利用する。
 pub fn parse_source_ref_literal(s: &str) -> Result<ast::SourceRef, error::ParseError> {
@@ -72,6 +94,7 @@ pub fn parse_source_ref_literal(s: &str) -> Result<ast::SourceRef, error::ParseE
             rule: "source_ref_only: missing source_ref".to_string(),
             location: "0:0".to_string(),
         })?;
+    ensure_whole_literal(&source_ref_pair, trimmed)?;
     Ok(builder::build_source_ref(source_ref_pair))
 }
 
@@ -95,6 +118,7 @@ pub fn parse_ident_literal(s: &str) -> Result<String, error::ParseError> {
             rule: "ident_only: missing ident".to_string(),
             location: "0:0".to_string(),
         })?;
+    ensure_whole_literal(&ident_pair, trimmed)?;
     Ok(ident_pair.as_str().to_string())
 }
 
@@ -1477,6 +1501,18 @@ mod tests {
         // EOI 制約により末尾の非空白ゴミは拒否される
         assert!(parse_time_literal("1969-07-20foo").is_err());
         assert!(parse_time_literal("2020 extra").is_err());
+    }
+
+    #[test]
+    fn standalone_literals_reject_comments() {
+        for (before, after) in [("", "//x"), ("", " /*x*/"), ("/*x*/", ""), ("//x\n", "")] {
+            let time = format!("{before}2024{after}");
+            assert!(parse_time_literal(&time).is_err(), "{time:?}");
+            let source = format!("{before}wd:Q42{after}");
+            assert!(parse_source_ref_literal(&source).is_err(), "{source:?}");
+            let ident = format!("{before}manual{after}");
+            assert!(parse_ident_literal(&ident).is_err(), "{ident:?}");
+        }
     }
 
     #[test]

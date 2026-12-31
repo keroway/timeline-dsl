@@ -1397,6 +1397,40 @@ missions,event,,,1969,Apollo 11,,event:apollo,,wikidata\n",
     let _ = std::fs::remove_file(&csv_path);
 }
 
+/// #1258: 構文列のコメントは切り捨てず、行番号と列名を付けて拒否する。
+#[test]
+fn import_csv_rejects_comments_in_syntax_columns() {
+    let cases = [
+        ("start", "span,2024//12/31,2025,,X,,,,"),
+        ("end", "span,2024,2025/*x*/,,X,,,,"),
+        ("time", "event,,,2024//12/31,X,,,,"),
+        ("source", "event,,,2024,X,,,wd:Q42//7,"),
+        ("origin", "event,,,2024,X,,,,manual//other"),
+    ];
+    for (column, row) in cases {
+        let csv_path = unique_temp(&format!("comment_in_{column}.csv"));
+        std::fs::write(
+            &csv_path,
+            format!("lane,type,start,end,time,label,tags,id,source,origin\na,{row}\n"),
+        )
+        .unwrap();
+
+        let out = tdsl_bin()
+            .arg("import-csv")
+            .arg(&csv_path)
+            .output()
+            .expect("failed to run tdsl import-csv");
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        assert!(!out.status.success(), "{column} comment must be rejected");
+        assert!(out.stdout.is_empty(), "{column}: no DSL must be emitted");
+        assert!(
+            stderr.contains(&format!("CSV row 2: {column} must be")),
+            "stderr must name the row and column: {stderr}"
+        );
+        let _ = std::fs::remove_file(&csv_path);
+    }
+}
+
 /// #902: `export-csv` -> `import-csv` -> `build` の往復で `note` / `link` / `color`
 /// （block_options）が無警告に欠落せず、元の IR と完全一致することを検証する。
 /// `examples/feature_showcase.tdsl` は note/link/color を組み合わせて持つ item を含む。
