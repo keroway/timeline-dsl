@@ -41,11 +41,28 @@ pub fn render_svg(layout: &LayoutModel) -> Result<String, std::fmt::Error> {
     let w = layout.total_width;
     let h = layout.total_height;
 
+    // #1271: name the image after the timeline so that assistive technology can
+    // tell several embedded timelines apart. Characters that XML 1.0 forbids
+    // would make the whole document unparseable, so they are dropped.
+    let title: String = layout
+        .ir
+        .meta
+        .title
+        .chars()
+        .filter(|&c| is_xml_char(c))
+        .collect();
+    let root_label = if title.trim().is_empty() {
+        "timeline"
+    } else {
+        title.as_str()
+    };
+
     writeln!(
         s,
-        r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {w} {h}" width="{w}" height="{h}" role="img" aria-label="timeline" class="tdsl-root">"#,
+        r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {w} {h}" width="{w}" height="{h}" role="img" aria-label="{root_label}" class="tdsl-root">"#,
         w = fmt_f(w),
-        h = fmt_f(h)
+        h = fmt_f(h),
+        root_label = escape_xml_attr(root_label)
     )?;
 
     let font_family = layout
@@ -1678,6 +1695,11 @@ fn item_aria_label(item: &Item, tooltip: &str, lane_label: &str, locale: Locale)
     format!("{type_str}: {info}, {lane_prefix}: {lane_label}")
 }
 
+/// Whether `c` is allowed by the XML 1.0 `Char` production.
+fn is_xml_char(c: char) -> bool {
+    matches!(c, '\t' | '\n' | '\r' | '\u{20}'..='\u{FFFD}' | '\u{10000}'..)
+}
+
 /// Escape for SVG/XML text content and attribute values.
 fn escape_xml(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
@@ -1810,6 +1832,53 @@ mod tests {
         assert!(
             svg.contains(":where(.tdsl-root .tdsl-lane-band-odd) { fill: #f5f5f7; }"),
             "lane band fill must be defined in the SVG itself"
+        );
+    }
+
+    // ─── ルート要素の aria-label（#1271）─────────────────────────────────
+
+    fn root_tag_for_title(title: &str) -> String {
+        let mut ir = sample_ir();
+        ir.meta.title = title.to_string();
+        let svg =
+            render_svg(&LayoutModel::compute(&ir, RenderOptions::default()).unwrap()).unwrap();
+        svg.lines().next().unwrap().to_string()
+    }
+
+    #[test]
+    fn root_aria_label_is_the_timeline_title() {
+        let root = root_tag_for_title("中国王朝");
+        assert!(root.contains(r#"aria-label="中国王朝""#), "{root}");
+    }
+
+    #[test]
+    fn root_aria_label_falls_back_when_title_is_empty() {
+        let root = root_tag_for_title("");
+        assert!(root.contains(r#"aria-label="timeline""#), "{root}");
+    }
+
+    #[test]
+    fn root_aria_label_falls_back_when_title_is_blank() {
+        for title in [" ", "\u{3000}\n", "\u{1}"] {
+            let root = root_tag_for_title(title);
+            assert!(root.contains(r#"aria-label="timeline""#), "{root}");
+        }
+    }
+
+    #[test]
+    fn root_aria_label_drops_characters_forbidden_by_xml() {
+        let root = root_tag_for_title(" A\u{0}\u{1}\u{B}\u{1F}\u{FFFE}\u{FFFF}B😀 ");
+        assert!(root.contains("aria-label=\" AB😀 \""), "{root}");
+    }
+
+    #[test]
+    fn root_aria_label_escapes_the_title() {
+        let root = root_tag_for_title("A \"B\" <C> & 'D'\nE");
+        assert!(
+            root.contains(
+                r#"aria-label="A &quot;B&quot; &lt;C&gt; &amp; &#39;D&#39;&#10;E" class="tdsl-root""#
+            ),
+            "{root}"
         );
     }
 
