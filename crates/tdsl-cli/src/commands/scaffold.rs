@@ -134,7 +134,7 @@ fn render_scaffold_tdsl(
             label,
             import_alias,
             lane_alias,
-            map_plan: choose_map_plan(entity, target),
+            map_plan: choose_map_plan(entity, target)?,
             entity: entity.clone(),
         });
     }
@@ -295,7 +295,67 @@ fn collect_lanes(
     }
 }
 
-fn choose_map_plan(entity: &WikidataEntity, target: ScaffoldTargetType) -> MapPlan {
+/// 開始と終了の組も point in time も使えないときの event。エンティティが実際に持つ
+/// 時刻 claim を優先順に選ぶ（#1262）。P571 が先頭なのは既存の出力を変えないため。
+const FALLBACK_EVENTS: [(&str, &str, &str); 7] = [
+    (
+        "P571",
+        "claim(P571).year",
+        "候補不足のため inception を暫定使用（要確認）",
+    ),
+    (
+        "P585",
+        "claim(P585).year",
+        "候補不足のため point in time を暫定使用（要確認）",
+    ),
+    (
+        "P580",
+        "claim(P580).year",
+        "候補不足のため start time を暫定使用（要確認）",
+    ),
+    (
+        "P569",
+        "claim(P569).year",
+        "候補不足のため date of birth を暫定使用（要確認）",
+    ),
+    (
+        "P582",
+        "claim(P582).year",
+        "候補不足のため end time を暫定使用（要確認）",
+    ),
+    (
+        "P576",
+        "claim(P576).year",
+        "候補不足のため dissolved を暫定使用（要確認）",
+    ),
+    (
+        "P570",
+        "claim(P570).year",
+        "候補不足のため date of death を暫定使用（要確認）",
+    ),
+];
+
+fn fallback_event(entity: &WikidataEntity) -> Result<MapPlan, String> {
+    FALLBACK_EVENTS
+        .iter()
+        .find(|(pid, _, _)| claim_year(entity, pid).is_some())
+        .map(|&(_, time, reason)| MapPlan {
+            target: "event",
+            start: None,
+            end: None,
+            time: Some(time),
+            reason,
+        })
+        .ok_or_else(|| {
+            format!(
+                "{}: no usable time claim ({})",
+                entity.id,
+                TIME_PROPERTIES.join(", ")
+            )
+        })
+}
+
+fn choose_map_plan(entity: &WikidataEntity, target: ScaffoldTargetType) -> Result<MapPlan, String> {
     let has = |pid: &str| entity.claim(pid).is_some();
 
     let span_from_inception = MapPlan {
@@ -326,15 +386,8 @@ fn choose_map_plan(entity: &WikidataEntity, target: ScaffoldTargetType) -> MapPl
         time: Some("claim(P585).year"),
         reason: "point in time を利用",
     };
-    let fallback_event = MapPlan {
-        target: "event",
-        start: None,
-        end: None,
-        time: Some("claim(P571).year"),
-        reason: "候補不足のため inception を暫定使用（要確認）",
-    };
 
-    match target {
+    let plan = match target {
         ScaffoldTargetType::Span => {
             if has("P571") && has("P576") {
                 span_from_inception
@@ -343,7 +396,7 @@ fn choose_map_plan(entity: &WikidataEntity, target: ScaffoldTargetType) -> MapPl
             } else if has("P580") && has("P582") {
                 range_from_start_end
             } else {
-                fallback_event
+                fallback_event(entity)?
             }
         }
         ScaffoldTargetType::EventRange => {
@@ -354,14 +407,14 @@ fn choose_map_plan(entity: &WikidataEntity, target: ScaffoldTargetType) -> MapPl
             } else if has("P569") && has("P570") {
                 span_from_life
             } else {
-                fallback_event
+                fallback_event(entity)?
             }
         }
         ScaffoldTargetType::Event => {
             if has("P585") {
                 event_from_point
             } else if has("P571") {
-                fallback_event
+                fallback_event(entity)?
             } else if has("P580") {
                 MapPlan {
                     target: "event",
@@ -379,7 +432,7 @@ fn choose_map_plan(entity: &WikidataEntity, target: ScaffoldTargetType) -> MapPl
                     reason: "date of birth を利用",
                 }
             } else {
-                fallback_event
+                fallback_event(entity)?
             }
         }
         ScaffoldTargetType::Auto => {
@@ -392,10 +445,11 @@ fn choose_map_plan(entity: &WikidataEntity, target: ScaffoldTargetType) -> MapPl
             } else if has("P585") {
                 event_from_point
             } else {
-                fallback_event
+                fallback_event(entity)?
             }
         }
-    }
+    };
+    Ok(plan)
 }
 
 fn build_label_expr(langs: &[String]) -> String {
@@ -631,6 +685,61 @@ mod tests {
     fn scaffold_rejects_invalid_month_for_precision() {
         let err = render(entity_with_time("P585", "+1868-13-01T00:00:00Z", 10)).unwrap_err();
         assert!(err.contains("P585"), "{err}");
+    }
+
+    fn render_target(entity: WikidataEntity, target: ScaffoldTargetType) -> Result<String, String> {
+        render_scaffold_tdsl(
+            "t",
+            &["en".to_string()],
+            &[entity],
+            target,
+            ScaffoldLaneMode::Single,
+            "項目",
+        )
+    }
+
+    const ALL_TARGETS: [ScaffoldTargetType; 4] = [
+        ScaffoldTargetType::Auto,
+        ScaffoldTargetType::Span,
+        ScaffoldTargetType::EventRange,
+        ScaffoldTargetType::Event,
+    ];
+
+    /// エンティティが持たない claim を参照する map を生成しないこと（#1262）。
+    #[test]
+    fn scaffold_fallback_references_existing_claim_for_every_target() {
+        for pid in ["P569", "P580", "P571"] {
+            for target in ALL_TARGETS {
+                let entity = entity_with_time(pid, "+1868-01-01T00:00:00Z", 9);
+                let doc = render_target(entity, target).unwrap();
+                assert!(doc.contains("map wd.q1 to event {"), "{doc}");
+                assert!(doc.contains(&format!("time claim({pid}).year;")), "{doc}");
+                if pid != "P571" {
+                    assert!(!doc.contains("P571"), "{doc}");
+                    assert!(!doc.contains("inception"), "{doc}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn scaffold_keeps_inception_fallback_comment() {
+        let entity = entity_with_time("P571", "+1868-01-01T00:00:00Z", 9);
+        let doc = render(entity).unwrap();
+        assert!(
+            doc.contains("} // 候補不足のため inception を暫定使用（要確認）"),
+            "{doc}"
+        );
+    }
+
+    #[test]
+    fn scaffold_rejects_entity_without_time_claim() {
+        for target in ALL_TARGETS {
+            let mut entity = entity_with_time("P569", "+1868-01-01T00:00:00Z", 9);
+            entity.claims.clear();
+            let err = render_target(entity, target).unwrap_err();
+            assert!(err.contains("Q1: no usable time claim"), "{err}");
+        }
     }
 
     #[test]
