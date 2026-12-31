@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **import が `ja` / `en` のラベルしか取得せず、`label@fr` などが解決できないのを修正**: `map` / `template` の `label` と `filter` が参照する言語も取得する。`ja` / `en` だけを使うファイルが渡す言語一覧は変わらず、既存のキャッシュはそのまま使われる（#1261）
 - **`import-csv` が `start` / `end` / `time` / `source` / `origin` 列の `//` や `/* */` 以降を無警告で切り捨てるのを修正**: 行番号と列名を示すエラーで拒否する。`tdsl-parser` の単独リテラル用の関数（`parse_time_literal` / `parse_source_ref_literal` / `parse_ident_literal`）もコメントを含む入力をエラーにする（#1258）
 - **`tdsl lint` が時刻付きの存在しない日付（`2024-02-30T12:00` など）を `invalid_calendar_date` として報告しないのを修正**: 秒や UTC オフセットの有無を含む全形式で暦日を検査する（#1257）
 - **表示範囲の外にある `span` / `event_range` が SVG に出力され、省略ラベルと focus 可能な要素が残るのを修正**: 終了年が軸の開始年より前、または開始年が軸の終了年より後の項目は描画しない。境界の年に接する項目と、範囲をまたぐ項目の継続マーカーは変わらない。一覧表（`--show-table`）は従来どおり全項目を載せる（#1255）
