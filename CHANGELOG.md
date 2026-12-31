@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **`timeline.range` を省略すると、無言で `0..2000` が使われるのを修正**: `check` / `build` / `render` / LSP / WASM の `check_source` が、既定値を示す警告 W213 を出す。既定値と出力は変わらない。**挙動変更**: `check --deny-warnings` は `range` の無いファイルで失敗する（#1269）
 - **SVG のルート要素の `aria-label` が常に `timeline` になるのを修正**: `title` があればそれを使い（XML 属性用にエスケープし、XML 1.0 で使えない文字は除く）、空や空白だけなら従来どおり `timeline` にする。SVG を埋め込む HTML / WASM / WebUI の出力も同じく変わる。タイトルの図中への描画はしない（#1271）
 - **`lint --fix` が、修正が 0 件でも正準フォーマットと異なるファイルを整形して書き換えるのを修正**: 修正が 0 件なら書き込まない。整形は `tdsl fmt` を使う（#1266）
 - **`lint --fix`（と LSP / WASM の quick fix）が、id の無い項目に年だけの ID を付けて `build` の自動 ID を変えるのを修正**: `build` と同じく月日・時刻・オフセットまで含める。`start` と `end` を入れ替える場合も、入れ替え前の `start` から作る。同じ自動 ID になる 2 件目以降には連番（`_2`）を付けず、`missing_id`（自動修正不可）として `id` の手動指定を求める（`build` は従来どおり重複エラー）（#1265）

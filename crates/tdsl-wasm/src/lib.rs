@@ -1240,6 +1240,15 @@ pub fn check_source(source: &str) -> String {
             // Lowering succeeded — collect validation warnings with their source spans.
             // アイテムに紐付く警告は source_span（1-based line/col_start）を反映し、
             // range 整合性など紐付かない警告は 0/0 のまま。
+            if let Some(d) = tdsl_core::validate::validate_omitted_range(&file) {
+                let (line, col) = tdsl_parser::byte_offset_to_line_col(source, d.span.start);
+                diagnostics.push(Diagnostic {
+                    severity: Severity::Warning,
+                    message: d.message,
+                    line,
+                    col,
+                });
+            }
             for diag in tdsl_core::validate::validate_with_spans(&ir) {
                 let (line, col) = diag.span.map_or((0, 0), |span| (span.line, span.col_start));
                 diagnostics.push(Diagnostic {

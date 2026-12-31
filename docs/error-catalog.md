@@ -786,6 +786,21 @@ lane "123" as lane_123 { kind custom; order 1; }
 
 ---
 
+### W213: timeline.range の省略
+
+**メッセージ**: `timeline.range is omitted; the default range 0..2000 is used and items outside it are not rendered in full`
+
+**原因**: `timeline` ブロックに `range` がありません。表示範囲は `0..2000` になり、範囲外の項目は描画されないか、端で切られます（該当する項目には W205〜W207 も出ます）。
+
+**修正方法**: 項目を含む `range` を指定してください。
+
+```tdsl
+// 正しい（紀元前や 2001 年以降の項目も範囲に含める）
+timeline "T" { title "T"; unit year; range -500..2030; }
+```
+
+---
+
 ## Wikidataエラー（tdsl-wikidata）
 
 Wikidata APIとの通信・データ解析で発生するエラーです。

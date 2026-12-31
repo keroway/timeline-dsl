@@ -837,6 +837,27 @@ fn check_valid_file_exits_zero() {
     );
 }
 
+/// #1269: omitting `timeline.range` is reported by `check` and `build`.
+#[test]
+fn omitted_range_is_reported_by_check_and_build() {
+    let path = unique_temp("omitted_range.tdsl");
+    std::fs::write(&path, "timeline \"test\" { unit year; }\n").expect("write fixture");
+    for args in [&["check"][..], &["build", "--offline"][..]] {
+        let out = tdsl_bin()
+            .args(args)
+            .arg(&path)
+            .output()
+            .expect("failed to run tdsl");
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        assert!(out.status.success(), "{args:?}: {stderr}");
+        assert!(
+            stderr.contains("Warning [W213] line 1:"),
+            "{args:?}: {stderr}"
+        );
+    }
+    let _ = std::fs::remove_file(&path);
+}
+
 /// `tdsl check` on a syntactically invalid file exits non-zero.
 #[test]
 fn check_invalid_syntax_exits_nonzero() {
