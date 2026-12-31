@@ -247,10 +247,10 @@ tdsl render my_timeline.tdsl --theme dark --custom-css accents.css --output out.
 ### SVGルート
 
 ```xml
-<svg ... role="img" aria-label="timeline" ...>
+<svg ... role="img" aria-label="中国王朝年表" ...>
 ```
 
-SVG 全体を `role="img"` として宣言し、`aria-label="timeline"` でコンテンツの目的を伝えます。
+SVG 全体を `role="img"` として宣言し、`aria-label` に `timeline` ブロックの `title` を設定します。`title` が無いか空白だけの場合は `aria-label="timeline"` になります。XML 1.0 で使えない制御文字は取り除きます。
 
 ### アイテム要素（span / event / event_range）
 
