@@ -425,6 +425,8 @@ label@en             // English label
 label@en ?? label@ja // Fall back to Japanese if no English label exists
 ```
 
+When resolving an import, labels are fetched in `ja` / `en` plus every language referenced by `label` and `filter` in the file's `map` / `template` blocks.
+
 ## Comments
 
 Both line comments and block comments are supported.

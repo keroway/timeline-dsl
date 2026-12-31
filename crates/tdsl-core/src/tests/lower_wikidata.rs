@@ -1689,6 +1689,122 @@ async fn multiple_imports_survive_mapping_each_other() {
     assert_eq!(ir.items.len(), 2, "got: {labels:?}");
 }
 
+// ─── 取得言語（#1261）───────────────────────────────────────────────────
+
+/// `get_entity` に渡された言語一覧を記録する mock。
+struct LangRecordingClient {
+    inner: MockWikidataClient,
+    calls: std::sync::Mutex<Vec<Vec<String>>>,
+}
+
+#[async_trait::async_trait]
+impl tdsl_wikidata::WikidataClient for LangRecordingClient {
+    async fn get_entity(
+        &self,
+        qid: &str,
+        langs: &[&str],
+    ) -> Result<WikidataEntity, tdsl_wikidata::WikidataError> {
+        self.calls
+            .lock()
+            .unwrap()
+            .push(langs.iter().map(|l| l.to_string()).collect());
+        self.inner.get_entity(qid, langs).await
+    }
+
+    async fn get_entity_by_sitelink(
+        &self,
+        site: &str,
+        title: &str,
+        langs: &[&str],
+    ) -> Result<WikidataEntity, tdsl_wikidata::WikidataError> {
+        self.inner.get_entity_by_sitelink(site, title, langs).await
+    }
+
+    async fn search_entities(
+        &self,
+        query: &str,
+        lang: &str,
+        limit: usize,
+    ) -> Result<Vec<tdsl_wikidata::SearchResult>, tdsl_wikidata::WikidataError> {
+        self.inner.search_entities(query, lang, limit).await
+    }
+
+    async fn sparql_query(&self, query: &str) -> Result<Vec<String>, tdsl_wikidata::WikidataError> {
+        self.inner.sparql_query(query).await
+    }
+}
+
+/// `entity` と `query` の両方を持つ import を lowering し、`get_entity` の言語一覧を返す。
+async fn requested_langs(rest: &str) -> Vec<Vec<String>> {
+    let src = format!(
+        r#"
+        timeline "T" {{ unit year; range -500..1000; }}
+        lane "L" as l {{ kind custom; order 1; }}
+        import wikidata as wd {{ entity Q7183 as qin; query "a" as q; }}
+        {rest}
+    "#
+    );
+    let file = tdsl_parser::parse(&src).unwrap();
+    let mut entities = HashMap::new();
+    entities.insert("Q7183".to_string(), make_entity("Q7183", "秦", -221, -206));
+    entities.insert("Q7209".to_string(), make_entity("Q7209", "漢", -206, 220));
+    let client = LangRecordingClient {
+        inner: MockWikidataClient {
+            entities,
+            query_results: vec!["Q7209".to_string()],
+        },
+        calls: Default::default(),
+    };
+    lower::lower_with_wikidata(&file, &client).await.unwrap();
+    client.calls.into_inner().unwrap()
+}
+
+#[tokio::test]
+async fn import_requests_languages_referenced_by_map_template_and_filter() {
+    let calls = requested_langs(
+        r#"
+        map wd.qin to span {
+            lane l;
+            filter !(label@de contains "x") && (label@ko startswith "y" || claim(P571).year < 0);
+            start claim(P571).year;
+            end claim(P576).year;
+            label label@fr ?? label@en;
+        }
+        template "T" as t to span {
+            lane l;
+            start claim(P571).year;
+            end claim(P576).year;
+            label label@zh ?? label@fr;
+        }
+        apply t to wd {}
+        "#,
+    )
+    .await;
+
+    let expected = ["ja", "en", "de", "fr", "ko", "zh"].map(String::from);
+    assert_eq!(calls, [expected.to_vec(), expected.to_vec()]);
+}
+
+/// ja / en だけを使うファイルは、キャッシュキーになる言語一覧が変わらない。
+#[tokio::test]
+async fn import_languages_stay_ja_en_without_other_references() {
+    let calls = requested_langs(
+        r#"
+        map wd.qin to span {
+            lane l;
+            filter label@en contains "x" || claim(P571).year < 0;
+            start claim(P571).year;
+            end claim(P576).year;
+            label label@ja ?? label@en;
+        }
+        "#,
+    )
+    .await;
+
+    let expected = ["ja", "en"].map(String::from);
+    assert_eq!(calls, [expected.to_vec(), expected.to_vec()]);
+}
+
 /// `import wikidata as wd { <body> }` を lowering し、衝突した参照名を返す。
 async fn colliding_names(body: &str, query_results: &[&str]) -> Vec<String> {
     let src = format!(

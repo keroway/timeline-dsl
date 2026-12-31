@@ -1,5 +1,5 @@
 #[cfg(feature = "wikidata")]
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 #[cfg(feature = "wikidata")]
 use tdsl_parser::ast;
@@ -17,6 +17,52 @@ use super::declarations::import_item_names;
 #[cfg(feature = "wikidata")]
 const MAX_IMPORT_QUERY_RESULTS: usize = 50;
 
+/// import で取得するラベルの言語一覧。`ja` / `en` に、ファイル内の map / template /
+/// filter が参照する言語を加える（#1261）。追加分はソートするので宣言順に依存せず、
+/// 追加が無ければ `["ja", "en"]` のままになる（キャッシュキーが変わらない）。
+#[cfg(feature = "wikidata")]
+fn import_languages(file: &ast::File) -> Vec<&str> {
+    let mut referenced = BTreeSet::new();
+    for stmt in &file.statements {
+        let props = match &stmt.node {
+            ast::Statement::Map(m) => &m.props,
+            ast::Statement::Template(t) => &t.props,
+            ast::Statement::Apply(a) => &a.overrides,
+            _ => continue,
+        };
+        for prop in props {
+            match prop {
+                ast::MapProp::Label(expr) => {
+                    referenced.extend(expr.fallbacks.iter().map(|r| r.lang.as_str()));
+                }
+                ast::MapProp::Filter(expr) => collect_filter_languages(expr, &mut referenced),
+                _ => {}
+            }
+        }
+    }
+
+    let mut langs = vec!["ja", "en"];
+    referenced.retain(|lang| !langs.contains(lang));
+    langs.extend(referenced);
+    langs
+}
+
+#[cfg(feature = "wikidata")]
+fn collect_filter_languages<'a>(expr: &'a ast::FilterExpr, out: &mut BTreeSet<&'a str>) {
+    match expr {
+        ast::FilterExpr::And(a, b) | ast::FilterExpr::Or(a, b) => {
+            collect_filter_languages(a, out);
+            collect_filter_languages(b, out);
+        }
+        ast::FilterExpr::Not(a) => collect_filter_languages(a, out),
+        ast::FilterExpr::StringMatch { lhs, .. } => {
+            out.insert(lhs.lang.as_str());
+        }
+        // オペランドは claim / 整数 / null だけで、言語を参照しない。
+        ast::FilterExpr::Compare { .. } => {}
+    }
+}
+
 #[cfg(feature = "wikidata")]
 impl LoweringContext {
     /// Pass 3: Resolve import blocks by fetching entities from Wikidata.
@@ -25,6 +71,7 @@ impl LoweringContext {
         file: &ast::File,
         client: &dyn WikidataClient,
     ) {
+        let langs = import_languages(file);
         for stmt in &file.statements {
             // エラーに添える位置。push_error() がこれを読む（#760）。
             self.current_span = Some(stmt.span);
@@ -58,7 +105,7 @@ impl LoweringContext {
                 for (item, name) in imp.items.iter().zip(&names) {
                     match item {
                         ast::ImportItem::Entity { qid, .. } => {
-                            match client.get_entity(qid, &["ja", "en"]).await {
+                            match client.get_entity(qid, &langs).await {
                                 Ok(entity) => {
                                     entities.insert(name.clone(), entity);
                                 }
@@ -101,7 +148,7 @@ impl LoweringContext {
                                             );
                                             continue;
                                         }
-                                        match client.get_entity(&qid, &["ja", "en"]).await {
+                                        match client.get_entity(&qid, &langs).await {
                                             Ok(entity) => {
                                                 group_keys.push(key.clone());
                                                 entities.insert(key, entity);
