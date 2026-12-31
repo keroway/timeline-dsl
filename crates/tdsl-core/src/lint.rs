@@ -244,12 +244,13 @@ fn unused_lane_issue(id: &str, line: usize) -> LintIssue {
     }
 }
 
-/// `TimeValue::Date(y, m, d)` のカレンダー妥当性を検証し、不正な場合は warning を追加する。
+/// 日を持つ時刻値（日付・日時）のカレンダー妥当性を検証し、不正な場合は warning を追加する。
 /// 年精度・月精度（日なし）の場合は検証をスキップする。
 fn lint_time_value(tv: &tdsl_parser::ast::TimeValue, line: usize, issues: &mut Vec<LintIssue>) {
-    if let tdsl_parser::ast::TimeValue::Date(year, month, day) = tv {
-        let max_day = crate::ir::days_in_month(*year, *month);
-        if *day == 0 || *day > max_day {
+    if let (Some(month), Some(day)) = (tv.month(), tv.day()) {
+        let year = tv.year();
+        let max_day = crate::ir::days_in_month(year, month);
+        if day == 0 || day > max_day {
             issues.push(LintIssue {
                 code: "invalid_calendar_date".to_string(),
                 severity: LintSeverity::Warning,
@@ -1472,6 +1473,28 @@ event a 2021-02-29 "平年2/29はNG" { id "e1"; };
                 issues.iter().any(|i| i.code == "invalid_calendar_date"),
                 "2021-02-29 should warn invalid_calendar_date, got: {issues:?}"
             );
+        }
+    }
+
+    /// 時刻付き（秒・offset の有無を含む全形式）でも暦日を検証する（#1257）。
+    #[test]
+    fn lint_calendar_date_checks_every_datetime_form() {
+        let lint = |time: &str| {
+            let src = format!(
+                "timeline \"T\" {{ unit year; range 2023..2025; }}\n\
+                 lane \"A\" as a {{ kind custom; }}\n\
+                 event a {time} \"E\" {{ id \"e\"; }};\n"
+            );
+            let file = tdsl_parser::parse(&src).unwrap();
+            lint_issues(&file, &src)
+                .iter()
+                .filter(|i| i.code == "invalid_calendar_date")
+                .count()
+        };
+
+        for suffix in ["", "T12:00", "T12:00:30", "T12:00Z", "T12:00:30+09:00"] {
+            assert_eq!(lint(&format!("2024-02-30{suffix}")), 1, "suffix {suffix:?}");
+            assert_eq!(lint(&format!("2024-02-29{suffix}")), 0, "suffix {suffix:?}");
         }
     }
 
