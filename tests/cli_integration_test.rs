@@ -993,6 +993,30 @@ fn lint_clean_file_exits_zero() {
     );
 }
 
+/// `lint --fix` with nothing to fix must leave a non-canonical file untouched
+/// (#1266).
+#[test]
+fn lint_fix_without_fixes_does_not_rewrite_unformatted_file() {
+    let src = "timeline \"t\" { unit day; range 2000..2001; } lane \"A\" as a { kind custom; order 1; } event a 2000-06-15 \"june\" { id \"x\"; };\n";
+    let path = std::env::temp_dir().join(format!("tdsl_lint_nofix_{}.tdsl", std::process::id()));
+    std::fs::write(&path, src).expect("write fixture");
+    let out = tdsl_bin()
+        .arg("lint")
+        .arg(&path)
+        .arg("--fix")
+        .output()
+        .expect("failed to run tdsl");
+    let after = std::fs::read_to_string(&path).expect("read back");
+    let _ = std::fs::remove_file(&path);
+    assert!(
+        out.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(String::from_utf8_lossy(&out.stdout).contains("Applied 0 fix(es)"));
+    assert_eq!(after, src);
+}
+
 /// A missing path among several inputs is reported as that file's failure; the
 /// other inputs are still processed and the JSON array is emitted (#1208).
 #[test]
