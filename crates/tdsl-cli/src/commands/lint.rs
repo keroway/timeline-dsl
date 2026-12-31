@@ -59,11 +59,14 @@ fn lint_file(
         // 再 emit は tdsl-parser の正準フォーマッタを使う。LSP の Code Action
         // (`tdsl_core::lint::fix_source`) と同一の emitter を共有し、`lint --fix` と
         // エディタの quick fix が同じ出力になることを保証する。
-        let rewritten = tdsl_parser::format_file(&file);
-        if rewritten != source {
-            std::fs::write(input, &rewritten)
-                .map_err(|e| format!("Failed to write {}: {e}", input.display()))?;
-            lint_source = rewritten;
+        // 修正が 0 件なら書き込まない（整形だけの差分を作らない。整形は `tdsl fmt` の役割）。
+        if fix_applied > 0 {
+            let rewritten = tdsl_parser::format_file(&file);
+            if rewritten != source {
+                std::fs::write(input, &rewritten)
+                    .map_err(|e| format!("Failed to write {}: {e}", input.display()))?;
+                lint_source = rewritten;
+            }
         }
     }
 
