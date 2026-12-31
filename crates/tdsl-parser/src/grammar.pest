@@ -15,6 +15,37 @@ statement = _{
   | apply_block
 }
 
+// ─── Keyword Boundaries ─────────────────────────────────────
+// 識別子や値が後ろに続くキーワードは、次の語と直結していたら不一致にする（#1270）。
+// `"unit" ~ ident` は空白を省いた `unitday` も受理してしまうため、
+// 使う側で `!glued_unit ~ "unit"` の形にする。否定先読みは解析木にノードを作らない。
+// 文字列や記号だけが続くキーワード（`title "..."`, `tags [`）には不要。
+word_char        = _{ ASCII_ALPHANUMERIC | "_" | "-" }
+glued_apply      = @{ "apply" ~ word_char }
+glued_as         = @{ "as" ~ word_char }
+glued_calendar   = @{ "calendar" ~ word_char }
+glued_end        = @{ "end" ~ word_char }
+glued_entity     = @{ "entity" ~ word_char }
+glued_event      = @{ "event" ~ word_char }
+glued_event_range = @{ "event_range" ~ word_char }
+glued_expand     = @{ "expand" ~ word_char }
+glued_filter     = @{ "filter" ~ word_char }
+glued_import     = @{ "import" ~ word_char }
+glued_kind       = @{ "kind" ~ word_char }
+glued_label      = @{ "label" ~ word_char }
+glued_lane       = @{ "lane" ~ word_char }
+glued_map        = @{ "map" ~ word_char }
+glued_order      = @{ "order" ~ word_char }
+glued_origin     = @{ "origin" ~ word_char }
+glued_policy     = @{ "policy" ~ word_char }
+glued_range      = @{ "range" ~ word_char }
+glued_source     = @{ "source" ~ word_char }
+glued_span       = @{ "span" ~ word_char }
+glued_start      = @{ "start" ~ word_char }
+glued_time       = @{ "time" ~ word_char }
+glued_to         = @{ "to" ~ word_char }
+glued_unit       = @{ "unit" ~ word_char }
+
 // ─── Timeline Block ─────────────────────────────────────────
 timeline_block = {
     "timeline" ~ string_literal ~ "{" ~ timeline_prop* ~ "}"
@@ -24,16 +55,16 @@ timeline_prop = _{
     title_prop | unit_prop | range_prop | calendar_prop | color_map_block
 }
 title_prop      = { "title" ~ string_literal ~ ";" }
-unit_prop       = { "unit" ~ ident ~ ";" }
-range_prop      = { "range" ~ time_value ~ ".." ~ time_value ~ ";" }
-calendar_prop   = { "calendar" ~ ident ~ ";" }
+unit_prop       = { !glued_unit ~ "unit" ~ ident ~ ";" }
+range_prop      = { !glued_range ~ "range" ~ time_value ~ ".." ~ time_value ~ ";" }
+calendar_prop   = { !glued_calendar ~ "calendar" ~ ident ~ ";" }
 color_map_block = { "color_map" ~ "{" ~ color_map_entry* ~ "}" }
 color_map_entry = { color_map_key ~ ":" ~ string_literal ~ ";" }
 color_map_key   = { string_literal | ident }
 
 // ─── Lane Declaration ───────────────────────────────────────
 lane_decl = {
-    "lane" ~ string_literal ~ ("as" ~ ident)? ~ "{" ~ lane_prop* ~ "}"
+    "lane" ~ string_literal ~ (!glued_as ~ "as" ~ ident)? ~ "{" ~ lane_prop* ~ "}"
 }
 
 lane_prop = _{
@@ -41,8 +72,8 @@ lane_prop = _{
     // 別ルールにすると値の書式が二重定義になる（#747）。
     kind_prop | order_prop | color_option
 }
-kind_prop  = { "kind" ~ ident ~ ";" }
-order_prop = { "order" ~ integer ~ ";" }
+kind_prop  = { !glued_kind ~ "kind" ~ ident ~ ";" }
+order_prop = { !glued_order ~ "order" ~ integer ~ ";" }
 
 // ─── Group Declaration ──────────────────────────────────────
 group_decl = {
@@ -51,17 +82,17 @@ group_decl = {
 
 // ─── Span Declaration ───────────────────────────────────────
 span_decl = {
-    "span" ~ ident ~ time_value ~ ".." ~ open_ended_time_value ~ string_literal ~ block_options ~ ";"
+    !glued_span ~ "span" ~ ident ~ time_value ~ ".." ~ open_ended_time_value ~ string_literal ~ block_options ~ ";"
 }
 
 // ─── Event Declaration ──────────────────────────────────────
 event_decl = {
-    "event" ~ ident ~ time_value ~ string_literal ~ block_options ~ ";"
+    !glued_event ~ "event" ~ ident ~ time_value ~ string_literal ~ block_options ~ ";"
 }
 
 // ─── Event Range Declaration ────────────────────────────────
 event_range_decl = {
-    "event_range" ~ ident ~ time_value ~ ".." ~ open_ended_time_value ~ string_literal ~ block_options ~ ";"
+    !glued_event_range ~ "event_range" ~ ident ~ time_value ~ ".." ~ open_ended_time_value ~ string_literal ~ block_options ~ ";"
 }
 
 // ─── Block Options (shared by span/event/event_range) ───────
@@ -71,16 +102,16 @@ item_option = _{
     tags_option | source_option | id_option | origin_option | note_option | link_option | color_option
 }
 tags_option   = { "tags" ~ "[" ~ string_list ~ "]" ~ ";" }
-source_option = { "source" ~ source_ref ~ ";" }
+source_option = { !glued_source ~ "source" ~ source_ref ~ ";" }
 id_option     = { "id" ~ string_literal ~ ";" }
-origin_option = { "origin" ~ ident ~ ";" }
+origin_option = { !glued_origin ~ "origin" ~ ident ~ ";" }
 note_option   = { "note" ~ string_literal ~ ";" }
 link_option   = { "link" ~ string_literal ~ ";" }
 color_option  = { "color" ~ string_literal ~ ";" }
 
 // ─── Import Block ───────────────────────────────────────────
 import_block = {
-    "import" ~ source_name ~ ("as" ~ ident)? ~ "{" ~ import_item* ~ "}"
+    !glued_import ~ "import" ~ source_name ~ (!glued_as ~ "as" ~ ident)? ~ "{" ~ import_item* ~ "}"
 }
 
 source_name = { ident }
@@ -88,10 +119,10 @@ source_name = { ident }
 import_item = _{
     entity_import | query_import | field_priority_policy | policy_import
 }
-entity_import = { "entity" ~ qid ~ ("as" ~ ident)? ~ ";" }
-query_import = { "query" ~ string_literal ~ ("as" ~ ident)? ~ ";" }
-policy_import = { "policy" ~ ident ~ ";" }
-field_priority_policy = { "policy" ~ "field_priority" ~ "{" ~ field_strategy_decl* ~ "}" }
+entity_import = { !glued_entity ~ "entity" ~ qid ~ (!glued_as ~ "as" ~ ident)? ~ ";" }
+query_import = { "query" ~ string_literal ~ (!glued_as ~ "as" ~ ident)? ~ ";" }
+policy_import = { !glued_policy ~ "policy" ~ ident ~ ";" }
+field_priority_policy = { !glued_policy ~ "policy" ~ "field_priority" ~ "{" ~ field_strategy_decl* ~ "}" }
 field_strategy_decl = _{
     label_strategy | time_strategy | tags_strategy
 }
@@ -102,7 +133,7 @@ field_strategy_value = { "manual" | "wikidata" | "merge" }
 
 // ─── Map Block ──────────────────────────────────────────────
 map_block = {
-    "map" ~ dotted_ident ~ "to" ~ target_type ~ "{" ~ map_prop* ~ "}"
+    !glued_map ~ "map" ~ dotted_ident ~ !glued_to ~ "to" ~ target_type ~ "{" ~ map_prop* ~ "}"
 }
 
 target_type = { ident }
@@ -110,14 +141,14 @@ target_type = { ident }
 map_prop = _{
     map_lane | map_start | map_end | map_time | map_label | map_tags | map_filter | map_expand
 }
-map_lane   = { "lane" ~ ident ~ ";" }
-map_start  = { "start" ~ map_expr ~ ";" }
-map_end    = { "end" ~ map_expr ~ ";" }
-map_time   = { "time" ~ map_expr ~ ";" }
-map_label  = { "label" ~ label_expr ~ ";" }
+map_lane   = { !glued_lane ~ "lane" ~ ident ~ ";" }
+map_start  = { !glued_start ~ "start" ~ map_expr ~ ";" }
+map_end    = { !glued_end ~ "end" ~ map_expr ~ ";" }
+map_time   = { !glued_time ~ "time" ~ map_expr ~ ";" }
+map_label  = { !glued_label ~ "label" ~ label_expr ~ ";" }
 map_tags   = { "tags" ~ "[" ~ string_list ~ "]" ~ ";" }
-map_filter = { "filter" ~ filter_expr ~ ";" }
-map_expand = { "expand" ~ claim_call ~ ";" }
+map_filter = { !glued_filter ~ "filter" ~ filter_expr ~ ";" }
+map_expand = { !glued_expand ~ "expand" ~ claim_call ~ ";" }
 
 // ─── Filter Expressions (for `filter` clause in map blocks) ─
 // Precedence (low → high): || , && , ! , compare / string_op
@@ -137,13 +168,13 @@ null_literal     = @{ "null" ~ !(ASCII_ALPHANUMERIC | "_") }
 
 // ─── Template Block ─────────────────────────────────────────
 template_block = {
-    "template" ~ string_literal ~ ("as" ~ ident)?
-    ~ "to" ~ target_type ~ "{" ~ map_prop* ~ "}"
+    "template" ~ string_literal ~ (!glued_as ~ "as" ~ ident)?
+    ~ !glued_to ~ "to" ~ target_type ~ "{" ~ map_prop* ~ "}"
 }
 
 // ─── Apply Block ────────────────────────────────────────────
 apply_block = {
-    "apply" ~ ident ~ "to" ~ ident ~ "{" ~ apply_override* ~ "}"
+    !glued_apply ~ "apply" ~ ident ~ !glued_to ~ "to" ~ ident ~ "{" ~ apply_override* ~ "}"
 }
 
 apply_override = _{

@@ -8,6 +8,8 @@ Timeline DSL (`.tdsl`) is a domain-specific language for declaratively describin
 
 ## Grammar (EBNF)
 
+A keyword followed by an identifier or value must be separated from it by whitespace, a newline, or a comment. When the next character is a letter, digit, `_`, or `-` (`eventa`, `asa`, `unitday`, `order-1`), it is a syntax error. No separator is needed before quotes or punctuation (`title"T"`, `tags["t"]`).
+
 ```ebnf
 <document>     ::= { <statement> }
 
