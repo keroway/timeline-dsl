@@ -13,6 +13,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **`lint` の `invalid_calendar_date` が `timeline.range` の両端を検査しないのを修正**: `range 2024-02-30..2024-04-31` のような実在しない日付を警告する。**挙動変更**: `range` に実在しない日付があるファイルは、新たに lint の警告が出る（#1277）
+- **`lint --fix` がファイルを書き換えた後、指摘の行番号がずれるのを修正**: 書き換え後のファイルの行を指す（#1277）
 - **`--chart-pagination-range` が、始端と終端が同じ年の年表を「range is empty」と報告するのを修正**: 分割は整数年単位なので 1 年に収まる `range` は分割できないことと、オプションを外せば描画できることを示す。分割単位は変わらない。**API 変更**: `tdsl_render::TimeRangePaginationError` に `SingleYearRange` を追加した（#1275）
 - **キーワードに語境界が無く、`eventa` / `asa` / `unitday` のような書き間違いが診断なしで受理されるのを修正**: 識別子や値が後ろに続くキーワードは、直後が英数字・`_`・`-` なら構文エラーにする。**挙動変更**: `unitday` や `order-1` のように空白なしでつないで書いた既存ファイルはパースエラーになる。`title"T"` や `tags["t"]` のように記号が続く書き方は変わらない（#1270）
 - **`timeline.range` を省略すると、無言で `0..2000` が使われるのを修正**: `check` / `build` / `render` / LSP / WASM の `check_source` が、既定値を示す警告 W213 を出す。既定値と出力は変わらない。**挙動変更**: `check --deny-warnings` は `range` の無いファイルで失敗する（#1269）

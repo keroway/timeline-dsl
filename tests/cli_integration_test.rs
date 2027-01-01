@@ -1038,6 +1038,36 @@ fn lint_fix_without_fixes_does_not_rewrite_unformatted_file() {
     assert_eq!(after, src);
 }
 
+/// `lint --fix` がファイルを書き換えた後の指摘は、書き換え後の行番号を指す（#1277）。
+#[test]
+fn lint_fix_reports_line_numbers_of_rewritten_file() {
+    let src = "timeline \"t\" { unit year; range 2024-02-30..2025; } lane \"A\" as a { kind custom; } event a 2024 \"e\" {};\n";
+    let path = std::env::temp_dir().join(format!("tdsl_lint_fixline_{}.tdsl", std::process::id()));
+    // `lane` の指摘を書き換え後の 2 行目以降に出すため、未使用 lane を足す。
+    let src = format!("{src}lane \"B\" as b {{ kind custom; }}\n");
+    std::fs::write(&path, &src).expect("write fixture");
+    let out = tdsl_bin()
+        .args(["lint", "--fix", "--format", "json"])
+        .arg(&path)
+        .output()
+        .expect("failed to run tdsl");
+    let after = std::fs::read_to_string(&path).expect("read back");
+    let _ = std::fs::remove_file(&path);
+    let report: serde_json::Value = serde_json::from_slice(&out.stdout).expect("json report");
+    let expected = after
+        .lines()
+        .position(|l| l.starts_with("lane \"B\""))
+        .expect("lane B in rewritten file")
+        + 1;
+    let unused = report["issues"]
+        .as_array()
+        .expect("issues")
+        .iter()
+        .find(|i| i["code"] == "unused_lane")
+        .expect("unused_lane issue");
+    assert_eq!(unused["line"], expected, "rewritten:\n{after}");
+}
+
 /// A missing path among several inputs is reported as that file's failure; the
 /// other inputs are still processed and the JSON array is emitted (#1208).
 #[test]

@@ -130,6 +130,12 @@ pub fn lint_issues(file: &tdsl_parser::ast::File, source: &str) -> Vec<LintIssue
             issues.push(missing_id_issue(auto, line));
         }
         match &stmt.node {
+            Statement::Timeline(t) => {
+                if let Some(range) = &t.range {
+                    lint_time_value(&range.start, line, &mut issues);
+                    lint_time_value(&range.end, line, &mut issues);
+                }
+            }
             Statement::Span(s) => {
                 lint_item_common(
                     &lane_ids,
@@ -1548,6 +1554,23 @@ event a 2021-02-29 "平年2/29はNG" { id "e1"; };
             assert_eq!(lint(&format!("2024-02-30{suffix}")), 1, "suffix {suffix:?}");
             assert_eq!(lint(&format!("2024-02-29{suffix}")), 0, "suffix {suffix:?}");
         }
+    }
+
+    /// `timeline.range` の両端も暦日を検証する（#1277）。
+    #[test]
+    fn lint_calendar_date_checks_timeline_range_both_ends() {
+        let lint = |range: &str| {
+            let src = format!("timeline \"T\" {{ unit year; range {range}; }}\n");
+            let file = tdsl_parser::parse(&src).unwrap();
+            lint_issues(&file, &src)
+                .iter()
+                .filter(|i| i.code == "invalid_calendar_date")
+                .count()
+        };
+
+        assert_eq!(lint("2024-02-30..2024-04-31"), 2);
+        assert_eq!(lint("2024-02-29..2024-04-30"), 0);
+        assert_eq!(lint("2024-02..2024-04"), 0);
     }
 
     /// 月精度のみ（日なし）は検証をスキップする。
