@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **有限の `--lane-height` でもレーンの合計がオーバーフローすると `inf` を含む SVG を出力して正常終了するのを修正**: 描画寸法が非有限になる入力はエラーにし、出力ファイルを作らない。**Rust API の変更**: `tdsl_render::RenderError` に `NonFiniteDimensions` を追加した（#1287）
 - **一覧表（`--show-table`）で継続中の期間が今年で終了したように表示されるのを修正**: 終端が `now` の `span` / `event_range` は、ツールチップと同じく「進行中」と表示する。HTML / SVG / PNG / PDF の表が対象（#1283）
 - **横向き SVG の目盛線とグリッド線が一覧表・凡例の領域まで伸びるのを修正**: 縦線の下端を年表本体に合わせる。SVG 全体の高さは変わらない（#1282）
 - **一覧表（`--show-table`）とガントの期間ラベルで秒と UTC オフセットが欠落するのを修正**: ツールチップや `aria-label` と同じく、IR が持つ精度で表示する。文字列が長くなるぶん、幅の狭い出力では表の時期列が `…` で省略されやすくなる（#1281）
