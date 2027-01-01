@@ -475,7 +475,7 @@ fn render_grid_lines(s: &mut String, layout: &LayoutModel) -> std::fmt::Result {
     } else {
         // Horizontal layout: time axis is X; grid lines are vertical.
         let y1 = layout.opts.top_margin;
-        let y2 = layout.total_height - layout.opts.bottom_margin;
+        let y2 = layout.body_height - layout.opts.bottom_margin;
         for frac in &positions {
             let x = layout.opts.left_gutter + (frac - layout.year_min as f64) * layout.opts.scale;
             writeln!(
@@ -500,7 +500,7 @@ fn render_axis(s: &mut String, layout: &LayoutModel) -> std::fmt::Result {
 
 fn render_axis_horizontal(s: &mut String, layout: &LayoutModel) -> std::fmt::Result {
     let top = layout.opts.top_margin;
-    let bottom = layout.total_height - layout.opts.bottom_margin;
+    let bottom = layout.body_height - layout.opts.bottom_margin;
 
     // Horizontal baseline at the top.
     let baseline_y = top - 4.0;
@@ -3735,6 +3735,48 @@ event l 2024-03-04T13:39 "capture" {};
             layout_with.total_height > layout_without.total_height,
             "show_table=true must reserve extra vertical space for the table"
         );
+    }
+
+    #[test]
+    fn table_and_legend_do_not_extend_horizontal_grid_lines_and_ticks() {
+        // #1282: vertical lines must end at the bottom of the timeline body.
+        let ir = sample_ir();
+        let render = |show_table: bool, show_legend: bool| {
+            let opts = RenderOptions {
+                grid: GridStyle::Year,
+                show_table,
+                show_legend,
+                ..RenderOptions::default()
+            };
+            let layout = LayoutModel::compute(&ir, opts).unwrap();
+            (layout.total_height, render_svg(&layout).unwrap())
+        };
+        let line_ends = |svg: &str, class: &str| -> Vec<String> {
+            let needle = format!(r#"class="{class}""#);
+            svg.lines()
+                .filter(|l| l.contains(&needle))
+                .map(|l| {
+                    let rest = l.split(r#" y2=""#).nth(1).unwrap();
+                    rest.split('"').next().unwrap().to_string()
+                })
+                .collect()
+        };
+
+        let (base_height, base) = render(false, false);
+        for class in ["tdsl-grid-line", "tdsl-axis-tick"] {
+            assert!(!line_ends(&base, class).is_empty(), "no {class} lines");
+        }
+        for (show_table, show_legend) in [(true, false), (false, true), (true, true)] {
+            let (height, svg) = render(show_table, show_legend);
+            assert!(height > base_height, "panels must still grow the SVG");
+            for class in ["tdsl-grid-line", "tdsl-axis-tick"] {
+                assert_eq!(
+                    line_ends(&svg, class),
+                    line_ends(&base, class),
+                    "{class} y2 changed (table={show_table}, legend={show_legend})"
+                );
+            }
+        }
     }
 
     #[test]

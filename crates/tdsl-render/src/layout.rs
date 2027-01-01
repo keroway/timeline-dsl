@@ -495,6 +495,9 @@ pub struct LayoutModel<'a> {
     pub year_max: i64,
     pub total_width: f64,
     pub total_height: f64,
+    /// #1282: height of the timeline body (margins included), excluding the
+    /// legend / table panels that `total_height` adds below it.
+    pub(crate) body_height: f64,
     pub lanes_ordered: Vec<&'a Lane>,
     pub lane_y: HashMap<String, f64>,
     pub tick_step: i64,
@@ -813,6 +816,7 @@ impl<'a> LayoutModel<'a> {
             year_max,
             total_width,
             total_height,
+            body_height,
             lanes_ordered,
             lane_y,
             tick_step,
