@@ -65,6 +65,8 @@ fn lint_file(
             if rewritten != source {
                 std::fs::write(input, &rewritten)
                     .map_err(|e| format!("Failed to write {}: {e}", input.display()))?;
+                // 指摘の行番号は AST の位置から引くので、書き換え後のソースで読み直す。
+                file = tdsl_parser::parse(&rewritten).map_err(|e| e.to_string())?;
                 lint_source = rewritten;
             }
         }
