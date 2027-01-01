@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **`--chart-pagination-range` が、始端と終端が同じ年の年表を「range is empty」と報告するのを修正**: 分割は整数年単位なので 1 年に収まる `range` は分割できないことと、オプションを外せば描画できることを示す。分割単位は変わらない。**API 変更**: `tdsl_render::TimeRangePaginationError` に `SingleYearRange` を追加した（#1275）
 - **キーワードに語境界が無く、`eventa` / `asa` / `unitday` のような書き間違いが診断なしで受理されるのを修正**: 識別子や値が後ろに続くキーワードは、直後が英数字・`_`・`-` なら構文エラーにする。**挙動変更**: `unitday` や `order-1` のように空白なしでつないで書いた既存ファイルはパースエラーになる。`title"T"` や `tags["t"]` のように記号が続く書き方は変わらない（#1270）
 - **`timeline.range` を省略すると、無言で `0..2000` が使われるのを修正**: `check` / `build` / `render` / LSP / WASM の `check_source` が、既定値を示す警告 W213 を出す。既定値と出力は変わらない。**挙動変更**: `check --deny-warnings` は `range` の無いファイルで失敗する（#1269）
 - **SVG のルート要素の `aria-label` が常に `timeline` になるのを修正**: `title` があればそれを使い（XML 属性用にエスケープし、XML 1.0 で使えない文字は除く）、空や空白だけなら従来どおり `timeline` にする。SVG を埋め込む HTML / WASM / WebUI の出力も同じく変わる。タイトルの図中への描画はしない（#1271）
