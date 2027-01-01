@@ -336,6 +336,7 @@ pub(crate) fn collect_table_rows(
                 end_minute,
                 end_second,
                 end_offset_minutes,
+                end_open,
                 ..
             } => TableRow {
                 sort_year: *start,
@@ -351,15 +352,18 @@ pub(crate) fn collect_table_rows(
                         second: *start_second,
                         offset_minutes: *start_offset_minutes,
                     }),
-                    format_time_parts(tdsl_core::ir::TimeParts {
-                        year: *end,
-                        month: *end_month,
-                        day: *end_day,
-                        hour: *end_hour,
-                        minute: *end_minute,
-                        second: *end_second,
-                        offset_minutes: *end_offset_minutes,
-                    }),
+                    open_ended_end_label(
+                        tdsl_core::ir::TimeParts {
+                            year: *end,
+                            month: *end_month,
+                            day: *end_day,
+                            hour: *end_hour,
+                            minute: *end_minute,
+                            second: *end_second,
+                            offset_minutes: *end_offset_minutes,
+                        },
+                        *end_open,
+                    ),
                 ),
                 label: label.clone(),
                 lane_label: lane_label(lane),
@@ -383,6 +387,7 @@ pub(crate) fn collect_table_rows(
                 end_minute,
                 end_second,
                 end_offset_minutes,
+                end_open,
                 ..
             } => TableRow {
                 sort_year: *start,
@@ -398,15 +403,18 @@ pub(crate) fn collect_table_rows(
                         second: *start_second,
                         offset_minutes: *start_offset_minutes,
                     }),
-                    format_time_parts(tdsl_core::ir::TimeParts {
-                        year: *end,
-                        month: *end_month,
-                        day: *end_day,
-                        hour: *end_hour,
-                        minute: *end_minute,
-                        second: *end_second,
-                        offset_minutes: *end_offset_minutes,
-                    }),
+                    open_ended_end_label(
+                        tdsl_core::ir::TimeParts {
+                            year: *end,
+                            month: *end_month,
+                            day: *end_day,
+                            hour: *end_hour,
+                            minute: *end_minute,
+                            second: *end_second,
+                            offset_minutes: *end_offset_minutes,
+                        },
+                        *end_open,
+                    ),
                 ),
                 label: label.clone(),
                 lane_label: lane_label(lane),
@@ -2985,6 +2993,48 @@ mod tests {
             color_map: Default::default(),
             ..Default::default()
         }
+    }
+
+    /// #1283: 一覧表の終了欄は、終了年が同じでも `end_open` なら「進行中」になる。
+    #[test]
+    fn table_rows_distinguish_open_ended_from_fixed_end() {
+        let source = r#"
+            timeline "t" { unit year; range 2000..2040; }
+            lane "X" as x { kind custom; order 1; }
+            span x 2019..2030 "span_false" {};
+            span x 2020..2030 "span_true" {};
+            event_range x 2019..2030 "event_range_false" {};
+            event_range x 2020..2030 "event_range_true" {};
+        "#;
+        let file = tdsl_parser::parse(source).unwrap();
+        let mut ir = tdsl_core::lower::lower_static(&file).unwrap();
+        // 終了年は固定したまま、`end_open` の真偽だけを変える（実行年に依存させない）。
+        for item in &mut ir.items {
+            if let Item::Span {
+                label, end_open, ..
+            }
+            | Item::EventRange {
+                label, end_open, ..
+            } = item
+            {
+                *end_open = label.ends_with("_true");
+            }
+        }
+
+        let mut rows: Vec<(String, String)> = collect_table_rows(&ir, |id| id.to_string())
+            .into_iter()
+            .map(|row| (row.label, row.time_str))
+            .collect();
+        rows.sort();
+
+        let expected = [
+            ("event_range_false", "2019〜2030"),
+            ("event_range_true", "2020〜進行中"),
+            ("span_false", "2019〜2030"),
+            ("span_true", "2020〜進行中"),
+        ]
+        .map(|(label, time)| (label.to_string(), time.to_string()));
+        assert_eq!(rows, expected);
     }
 
     #[test]

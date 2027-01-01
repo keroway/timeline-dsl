@@ -225,7 +225,7 @@ span reiwa 2019..now "令和" {};
 ```
 
 - `now` はビルド時点の現在年（UTC）に解決され、IR の `end` にはその具体値が入る（既存ツールとの後方互換のため）。同時に IR の `end_open: true` フラグで「継続中」の意味情報を保持する
-- Renderer は `end_open` のアイテムに `tdsl-item-open-ended` CSS クラスを付与（デフォルトで破線の囲みを適用、`--custom-css` で上書き可能）し、ツールチップには終了日の代わりに「進行中」と表示する
+- Renderer は `end_open` のアイテムに `tdsl-item-open-ended` CSS クラスを付与（デフォルトで破線の囲みを適用、`--custom-css` で上書き可能）し、ツールチップと一覧表（`--show-table`）には終了日の代わりに「進行中」と表示する
 - `tdsl decompile` は `end_open == true` の場合に `now` を再出力する（往復安定）
 - **スコープ外**: `map` ブロック（Wikidata インポート）からの `now` フォールバック（例: `end claim(P582).year ?? now;`）は本対応のスコープ外。`now` は `span` / `event_range` の直接定義の `end` 位置のみで使える
 
