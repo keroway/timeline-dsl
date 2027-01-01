@@ -51,10 +51,17 @@ pub enum TimeRangePaginationError {
     /// error over silent fallback").
     #[error("page_count must be >= 1")]
     InvalidPageCount,
-    /// `meta.range` is empty/degenerate (`end <= start`), so there is no time
-    /// span to divide into `page_count` non-empty segments.
+    /// `meta.range` is inverted (`end < start`), so there is no time span to
+    /// divide into `page_count` non-empty segments.
     #[error("meta.range {start}..{end} is empty; cannot split into pages")]
     EmptyRange { start: i64, end: i64 },
+    /// `meta.range` starts and ends in the same year. The range itself may be
+    /// non-empty (month/day/time precision), but segments are whole years
+    /// (ADR-0005 D3), so it cannot be split, not even into one page (#1275).
+    #[error(
+        "meta.range starts and ends in year {year}; time-range pagination splits by whole years, so a range within a single year cannot be split. Render without time-range pagination (--chart-pagination-range)"
+    )]
+    SingleYearRange { year: i64 },
     /// The range is non-empty overall but too narrow to produce `page_count`
     /// *non-empty* integer-year segments (e.g. a 2-year range split into 5
     /// pages). Rather than silently emitting zero-width pages, this is
@@ -160,15 +167,18 @@ pub fn split_ir_by_time_range(
 
 /// Compute `page_count + 1` monotonically increasing integer-year boundaries
 /// covering `range` (`boundaries[0] == range.0`, `boundaries[page_count] ==
-/// range.1`), or a hard error if `range` is empty or too narrow to produce
-/// `page_count` non-empty segments.
+/// range.1`), or a hard error if `range` is inverted, within a single year, or
+/// too narrow to produce `page_count` non-empty segments.
 fn segment_boundaries(
     range: (i64, i64),
     page_count: usize,
 ) -> Result<Vec<i64>, TimeRangePaginationError> {
     let (start, end) = range;
-    if end <= start {
+    if end < start {
         return Err(TimeRangePaginationError::EmptyRange { start, end });
+    }
+    if end == start {
+        return Err(TimeRangePaginationError::SingleYearRange { year: start });
     }
     let span = end - start;
 
@@ -618,18 +628,20 @@ mod tests {
     }
 
     #[test]
-    fn empty_range_is_rejected_explicitly() {
+    fn single_year_range_is_rejected_with_its_own_error() {
+        // #1275: a day-precision range within one year is not "empty".
         let mut ir = no_crossing_ir();
-        ir.meta.range = (100, 100);
-        let err = split_ir_by_time_range(&ir, 4)
-            .expect_err("an empty (start == end) range must be a hard error");
-        assert!(matches!(
-            err,
-            TimeRangePaginationError::EmptyRange {
-                start: 100,
-                end: 100
-            }
-        ));
+        ir.meta.range = (1969, 1969);
+        ir.meta.range_start_day = Some(15);
+        ir.meta.range_end_day = Some(25);
+        for page_count in [1, 2] {
+            let err = split_ir_by_time_range(&ir, page_count)
+                .expect_err("a range within a single year cannot be split");
+            assert!(matches!(
+                err,
+                TimeRangePaginationError::SingleYearRange { year: 1969 }
+            ));
+        }
     }
 
     #[test]
