@@ -2386,6 +2386,68 @@ span l 2024-03-04T10:00:01+05:45..2024-03-04T11:00:59+05:45 "span" {};
         }
     }
 
+    /// `class` を持つ `<text>` 要素の本文だけを取り出す。
+    fn text_bodies<'a>(svg: &'a str, class: &str) -> Vec<&'a str> {
+        let marker = format!(r#"<text class="{class}""#);
+        svg.match_indices(&marker)
+            .map(|(at, _)| {
+                let rest = &svg[at..];
+                let open = rest.find('>').unwrap() + 1;
+                let close = rest.find("</text>").unwrap();
+                &rest[open..close]
+            })
+            .collect()
+    }
+
+    /// #1281: 一覧表とガントの期間ラベルにも秒と UTC オフセットを出す。
+    #[test]
+    fn svg_table_and_gantt_labels_include_seconds_and_utc_offset() {
+        let source = r#"
+timeline "t" {
+  unit minute;
+  range 2024-03-04T00:00Z..2024-03-04T12:00Z;
+}
+lane "l" as l { kind custom; }
+event l 2024-03-04T01:39:15Z "capture" {};
+event l 2024-03-04T02:00:00Z "zero" {};
+event l 2024-03-04T09:30+09:00 "tokyo" {};
+event l 2024-03-04T03:39 "minute" {};
+event_range l 2024-03-04T06:00:05-05:00..2024-03-04T07:00-05:00 "range" {};
+span l 2024-03-04T10:00:01+05:45..2024-03-04T11:00:59+05:45 "span" {};
+"#;
+        let file = tdsl_parser::parse(source).unwrap();
+        let ir = tdsl_core::lower::lower_static(&file).unwrap();
+        // 時期列は幅に比例するため、省略されない幅になる scale を使う。
+        let opts = RenderOptions {
+            show_table: true,
+            layout_style: LayoutStyle::Gantt,
+            scale: 1_000_000.0,
+            ..RenderOptions::default()
+        };
+        let svg = render_svg(&LayoutModel::compute(&ir, opts).unwrap()).unwrap();
+
+        let periods = [
+            "2024 Mar 4 06:00:05-05:00〜2024 Mar 4 07:00-05:00",
+            "2024 Mar 4 10:00:01+05:45〜2024 Mar 4 11:00:59+05:45",
+        ];
+        let cells = text_bodies(&svg, "tdsl-table-cell");
+        for expected in [
+            "2024 Mar 4 01:39:15Z",
+            "2024 Mar 4 02:00:00Z",
+            "2024 Mar 4 09:30+09:00",
+            "2024 Mar 4 03:39",
+        ]
+        .iter()
+        .chain(&periods)
+        {
+            assert!(cells.contains(expected), "expected {expected}: {cells:?}");
+        }
+        let gantt = text_bodies(&svg, "tdsl-gantt-period-label");
+        for expected in &periods {
+            assert!(gantt.contains(expected), "expected {expected}: {gantt:?}");
+        }
+    }
+
     /// #1243: オフセットも秒も持たない分精度の表示は変えない。
     #[test]
     fn svg_item_descriptions_keep_minute_precision_format() {

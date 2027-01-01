@@ -328,18 +328,38 @@ pub(crate) fn collect_table_rows(
                 start_day,
                 start_hour,
                 start_minute,
+                start_second,
+                start_offset_minutes,
                 end_month,
                 end_day,
                 end_hour,
                 end_minute,
+                end_second,
+                end_offset_minutes,
                 ..
             } => TableRow {
                 sort_year: *start,
                 sort_type: 0,
                 time_str: format!(
                     "{}〜{}",
-                    format_date(*start, *start_month, *start_day, *start_hour, *start_minute),
-                    format_date(*end, *end_month, *end_day, *end_hour, *end_minute),
+                    format_time_parts(tdsl_core::ir::TimeParts {
+                        year: *start,
+                        month: *start_month,
+                        day: *start_day,
+                        hour: *start_hour,
+                        minute: *start_minute,
+                        second: *start_second,
+                        offset_minutes: *start_offset_minutes,
+                    }),
+                    format_time_parts(tdsl_core::ir::TimeParts {
+                        year: *end,
+                        month: *end_month,
+                        day: *end_day,
+                        hour: *end_hour,
+                        minute: *end_minute,
+                        second: *end_second,
+                        offset_minutes: *end_offset_minutes,
+                    }),
                 ),
                 label: label.clone(),
                 lane_label: lane_label(lane),
@@ -355,18 +375,38 @@ pub(crate) fn collect_table_rows(
                 start_day,
                 start_hour,
                 start_minute,
+                start_second,
+                start_offset_minutes,
                 end_month,
                 end_day,
                 end_hour,
                 end_minute,
+                end_second,
+                end_offset_minutes,
                 ..
             } => TableRow {
                 sort_year: *start,
                 sort_type: 1,
                 time_str: format!(
                     "{}〜{}",
-                    format_date(*start, *start_month, *start_day, *start_hour, *start_minute),
-                    format_date(*end, *end_month, *end_day, *end_hour, *end_minute),
+                    format_time_parts(tdsl_core::ir::TimeParts {
+                        year: *start,
+                        month: *start_month,
+                        day: *start_day,
+                        hour: *start_hour,
+                        minute: *start_minute,
+                        second: *start_second,
+                        offset_minutes: *start_offset_minutes,
+                    }),
+                    format_time_parts(tdsl_core::ir::TimeParts {
+                        year: *end,
+                        month: *end_month,
+                        day: *end_day,
+                        hour: *end_hour,
+                        minute: *end_minute,
+                        second: *end_second,
+                        offset_minutes: *end_offset_minutes,
+                    }),
                 ),
                 label: label.clone(),
                 lane_label: lane_label(lane),
@@ -381,11 +421,21 @@ pub(crate) fn collect_table_rows(
                 time_day,
                 time_hour,
                 time_minute,
+                time_second,
+                time_offset_minutes,
                 ..
             } => TableRow {
                 sort_year: *time,
                 sort_type: 2,
-                time_str: format_date(*time, *time_month, *time_day, *time_hour, *time_minute),
+                time_str: format_time_parts(tdsl_core::ir::TimeParts {
+                    year: *time,
+                    month: *time_month,
+                    day: *time_day,
+                    hour: *time_hour,
+                    minute: *time_minute,
+                    second: *time_second,
+                    offset_minutes: *time_offset_minutes,
+                }),
                 label: label.clone(),
                 lane_label: lane_label(lane),
                 tags: tags.join(", "),
@@ -1764,7 +1814,8 @@ fn event_label_interval(laid: &LaidItem<'_>, is_vertical: bool) -> (f64, f64) {
 
 /// Format the always-on Gantt period label text for a Span/EventRange item
 /// (#564): `"<start>\u301c<end>"` using the same date formatting as tooltips and
-/// the item table, with month/day/hour/minute precision preserved when present.
+/// the item table, with the IR's precision (down to seconds and UTC offset)
+/// preserved when present.
 pub(crate) fn gantt_period_label(item: &Item) -> String {
     match item {
         Item::Span {
@@ -1774,10 +1825,14 @@ pub(crate) fn gantt_period_label(item: &Item) -> String {
             start_day,
             start_hour,
             start_minute,
+            start_second,
+            start_offset_minutes,
             end_month,
             end_day,
             end_hour,
             end_minute,
+            end_second,
+            end_offset_minutes,
             end_open,
             ..
         }
@@ -1788,20 +1843,38 @@ pub(crate) fn gantt_period_label(item: &Item) -> String {
             start_day,
             start_hour,
             start_minute,
+            start_second,
+            start_offset_minutes,
             end_month,
             end_day,
             end_hour,
             end_minute,
+            end_second,
+            end_offset_minutes,
             end_open,
             ..
         } => {
-            let start_str =
-                format_date(*start, *start_month, *start_day, *start_hour, *start_minute);
-            let end_str = if *end_open {
-                "進行中".to_string()
-            } else {
-                format_date(*end, *end_month, *end_day, *end_hour, *end_minute)
-            };
+            let start_str = format_time_parts(tdsl_core::ir::TimeParts {
+                year: *start,
+                month: *start_month,
+                day: *start_day,
+                hour: *start_hour,
+                minute: *start_minute,
+                second: *start_second,
+                offset_minutes: *start_offset_minutes,
+            });
+            let end_str = open_ended_end_label(
+                tdsl_core::ir::TimeParts {
+                    year: *end,
+                    month: *end_month,
+                    day: *end_day,
+                    hour: *end_hour,
+                    minute: *end_minute,
+                    second: *end_second,
+                    offset_minutes: *end_offset_minutes,
+                },
+                *end_open,
+            );
             format!("{start_str}〜{end_str}")
         }
         Item::Event { .. } => String::new(),

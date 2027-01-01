@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **一覧表（`--show-table`）とガントの期間ラベルで秒と UTC オフセットが欠落するのを修正**: ツールチップや `aria-label` と同じく、IR が持つ精度で表示する。文字列が長くなるぶん、幅の狭い出力では表の時期列が `…` で省略されやすくなる（#1281）
 - **`lint` の `invalid_calendar_date` が `timeline.range` の両端を検査しないのを修正**: `range 2024-02-30..2024-04-31` のような実在しない日付を警告する。**挙動変更**: `range` に実在しない日付があるファイルは、新たに lint の警告が出る（#1277）
 - **`lint --fix` がファイルを書き換えた後、指摘の行番号がずれるのを修正**: 書き換え後のファイルの行を指す（#1277）
 - **`--chart-pagination-range` が、始端と終端が同じ年の年表を「range is empty」と報告するのを修正**: 分割は整数年単位なので 1 年に収まる `range` は分割できないことと、オプションを外せば描画できることを示す。分割単位は変わらない。**API 変更**: `tdsl_render::TimeRangePaginationError` に `SingleYearRange` を追加した（#1275）
