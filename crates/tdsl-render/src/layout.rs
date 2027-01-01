@@ -684,6 +684,13 @@ impl<'a> LayoutModel<'a> {
             }
             (false, false) => body_height,
         };
+        // #1287: finite options can still overflow when added up across lanes.
+        if !total_width.is_finite() || !total_height.is_finite() {
+            return Err(RenderError::NonFiniteDimensions {
+                width: total_width,
+                height: total_height,
+            });
+        }
 
         // lane_colors: palette-assigned CSS color per lane ID.
         // When use_css_vars is true the value is a CSS custom property reference
@@ -3225,6 +3232,38 @@ mod tests {
             matches!(err, RenderError::TooManyAxisPositions { .. }),
             "{err:?}"
         );
+    }
+
+    /// #1287: each lane height is finite, but their sum is not.
+    #[test]
+    fn overflowing_lane_heights_are_an_error() {
+        let ir = TimelineIr {
+            meta: mk_meta((1900, 1950)),
+            lanes: vec![mk_lane("a"), mk_lane("b")],
+            items: vec![],
+            imports: vec![],
+            sources: vec![],
+        };
+        for orientation in [Orientation::Horizontal, Orientation::Vertical] {
+            let opts = RenderOptions {
+                lane_height: 1e308,
+                orientation: orientation.clone(),
+                ..RenderOptions::default()
+            };
+            let err = LayoutModel::compute(&ir, opts)
+                .map(|_| ())
+                .expect_err("non-finite size must be rejected");
+            assert!(
+                matches!(err, RenderError::NonFiniteDimensions { .. }),
+                "{err:?}"
+            );
+
+            let opts = RenderOptions {
+                orientation,
+                ..RenderOptions::default()
+            };
+            assert!(LayoutModel::compute(&ir, opts).is_ok());
+        }
     }
 
     /// #1135: a few years at one-second ticks fit the pixel limit but not the

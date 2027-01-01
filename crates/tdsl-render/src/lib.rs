@@ -96,6 +96,16 @@ pub enum RenderError {
         /// The maximum allowed number.
         limit: u64,
     },
+    /// The drawing dimensions overflowed to a non-finite value (#1287).
+    #[error(
+        "drawing size is not finite ({width} x {height}); use smaller size, margin or scale values"
+    )]
+    NonFiniteDimensions {
+        /// Computed total width.
+        width: f64,
+        /// Computed total height.
+        height: f64,
+    },
     /// SVG formatting failed.
     #[error("SVG formatting failed: {0}")]
     Fmt(#[from] std::fmt::Error),
