@@ -1179,6 +1179,25 @@ fn lower_span_mixing_offset_and_no_offset_endpoints_is_explicit_error() {
 }
 
 #[test]
+fn lower_timeline_range_mixing_offset_reports_only_mixed_offset_error() {
+    // #1289: range の比較に失敗しても timeline はあるので、NoTimeline を重ねて出さない。
+    let src = r#"
+        timeline "T" { unit year; range -500..2024-03-04T14:00:00Z; }
+        lane "A" as a {}
+    "#;
+    let file = tdsl_parser::parse(src).unwrap();
+    let errs = lower::lower_static(&file).unwrap_err();
+    assert_eq!(errs.len(), 1, "got: {errs:?}");
+    assert!(
+        matches!(
+            errs[0].error,
+            crate::error::LoweringError::MixedOffsetComparison(_, _)
+        ),
+        "got: {errs:?}"
+    );
+}
+
+#[test]
 fn lower_event_range_with_second_precision_is_preserved_in_ir() {
     let src = r#"
         timeline "T" { unit year; range 0..2000; }
