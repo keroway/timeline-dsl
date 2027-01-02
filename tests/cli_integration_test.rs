@@ -2319,6 +2319,75 @@ fn render_rejects_options_not_applicable_to_format_without_writing_output() {
     }
 }
 
+/// #1312: an axis too short to tell items apart warns but still renders.
+#[test]
+fn render_warns_when_time_axis_is_too_short() {
+    let example = repo_path("examples/apollo_11.tdsl");
+    for (extra, warns) in [
+        (&[][..], true),
+        (&["--orientation", "vertical"][..], true),
+        (&["--scale", "30000"][..], false),
+    ] {
+        let output = unique_temp("short-axis.svg");
+        let out = tdsl_bin()
+            .arg("render")
+            .arg(&example)
+            .args(["--format", "svg"])
+            .args(extra)
+            .arg("--output")
+            .arg(&output)
+            .output()
+            .expect("failed to run tdsl render");
+        let stderr = String::from_utf8_lossy(&out.stderr);
+
+        assert!(out.status.success(), "{extra:?}: {stderr}");
+        assert!(output.exists(), "{extra:?} must write output");
+        assert_eq!(
+            stderr.contains("Warning: the time axis is only"),
+            warns,
+            "{extra:?}: unexpected stderr: {stderr}"
+        );
+    }
+}
+
+/// #1312: the suggested --scale is usable as is, even when it is below 1 or
+/// the axis length underflows to 0px.
+#[test]
+fn render_short_axis_warning_suggests_a_usable_scale() {
+    let source = unique_temp("long-range.tdsl");
+    std::fs::write(
+        &source,
+        "timeline \"long\" { unit year; range 0..2000000000; }\nlane \"a\" as a {}\n",
+    )
+    .expect("write source");
+    let render = |scale: &str| {
+        let out = tdsl_bin()
+            .arg("render")
+            .arg(&source)
+            .args(["--format", "svg", "--scale", scale])
+            .output()
+            .expect("failed to run tdsl render");
+        let stderr = String::from_utf8_lossy(&out.stderr).into_owned();
+        (out.status.success(), stderr)
+    };
+
+    for scale in ["1e-8", "1e-323"] {
+        let (_, stderr) = render(scale);
+        let suggested = stderr
+            .split("at least ")
+            .nth(1)
+            .and_then(|rest| rest.split_whitespace().next())
+            .unwrap_or_else(|| panic!("{scale}: no suggestion in: {stderr}"));
+
+        let (success, stderr) = render(suggested);
+        assert!(success, "{scale} -> {suggested}: {stderr}");
+        assert!(
+            !stderr.contains("Warning: the time axis"),
+            "{scale} -> {suggested}: {stderr}"
+        );
+    }
+}
+
 #[test]
 fn render_applies_theme_and_custom_css_to_html_and_keeps_svg_default() {
     let example = repo_path("examples/china_dynasties.tdsl");
