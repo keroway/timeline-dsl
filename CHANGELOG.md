@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **`merge` と複数入力の `build` が、`range` の片端だけに UTC オフセットがある IR を終了コード 0 で出力するのを修正**: その IR は `check` に通らないため、エラー終了して何も出力しない。**挙動変更**: オフセットの有無が違うファイルの組み合わせは、統合後の両端が揃わないと失敗する。統合時の警告の時刻は、Rust の Debug 表記ではなく `2024-03-04T12:00:00Z` の形式で表示する（#1290）
 - **有限の `--lane-height` でもレーンの合計がオーバーフローすると `inf` を含む SVG を出力して正常終了するのを修正**: 描画寸法が非有限になる入力はエラーにし、出力ファイルを作らない。**Rust API の変更**: `tdsl_render::RenderError` に `NonFiniteDimensions` を追加した（#1287）
 - **一覧表（`--show-table`）で継続中の期間が今年で終了したように表示されるのを修正**: 終端が `now` の `span` / `event_range` は、ツールチップと同じく「進行中」と表示する。HTML / SVG / PNG / PDF の表が対象（#1283）
 - **横向き SVG の目盛線とグリッド線が一覧表・凡例の領域まで伸びるのを修正**: 縦線の下端を年表本体に合わせる。SVG 全体の高さは変わらない（#1282）

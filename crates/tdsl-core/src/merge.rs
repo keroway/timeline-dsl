@@ -2,7 +2,7 @@ use std::collections::btree_map::Entry;
 use std::collections::{BTreeSet, HashMap, HashSet};
 
 use crate::ir::{ImportRecord, Item, Lane, Meta, SourceRecord, TimeParts, TimelineIr};
-use crate::validate::compare_ir_time;
+use crate::validate::{compare_ir_time, format_time};
 
 /// Merge warnings reported during IR merging.
 pub type MergeWarnings = Vec<String>;
@@ -61,8 +61,8 @@ pub fn merge_irs(irs: Vec<TimelineIr>) -> (TimelineIr, MergeWarnings) {
             None => {
                 warnings.push(format!(
                     "range start comparison between offset-aware and offset-naive times is ambiguous ({} vs {}); falling back to year-only comparison",
-                    format_time_parts(cur_start_parts),
-                    format_time_parts(other_start_parts)
+                    format_time(cur_start_parts),
+                    format_time(other_start_parts)
                 ));
                 other_start_parts.year < cur_start_parts.year
             }
@@ -72,8 +72,8 @@ pub fn merge_irs(irs: Vec<TimelineIr>) -> (TimelineIr, MergeWarnings) {
             None => {
                 warnings.push(format!(
                     "range end comparison between offset-aware and offset-naive times is ambiguous ({} vs {}); falling back to year-only comparison",
-                    format_time_parts(cur_end_parts),
-                    format_time_parts(other_end_parts)
+                    format_time(cur_end_parts),
+                    format_time(other_end_parts)
                 ));
                 other_end_parts.year > cur_end_parts.year
             }
@@ -335,14 +335,6 @@ fn apply_range_end(meta: &mut Meta, parts: TimeParts) {
     meta.range_end_minute = parts.minute;
     meta.range_end_second = parts.second;
     meta.range_end_offset_minutes = parts.offset_minutes;
-}
-
-/// 曖昧な比較時の警告メッセージ用に `TimeParts` を人間可読な文字列にする。
-fn format_time_parts(t: TimeParts) -> String {
-    match (t.month, t.day, t.hour, t.minute, t.second, t.offset_minutes) {
-        (None, None, None, None, None, None) => t.year.to_string(),
-        _ => format!("{t:?}"),
-    }
 }
 
 fn item_id(item: &Item) -> &str {
@@ -969,7 +961,13 @@ mod tests {
 
         let (merged, warnings) = merge_irs(vec![ir_a, ir_b]);
         assert!(!warnings.is_empty());
-        assert!(warnings.iter().any(|w| w.contains("ambiguous")));
+        // #1290: 時刻は `TimeParts` の Debug 表記ではなく DSL と同じ表記で出す。
+        assert!(
+            warnings
+                .iter()
+                .any(|w| w.contains("ambiguous (2024-06-01T09:00:00 vs 2024-01-01T00:00:00Z)")),
+            "{warnings:?}"
+        );
         // Deterministic year-only fallback: both starts are year 2024, so the
         // fallback (`other.year < cur.year`) keeps the first IR's start.
         assert_eq!(merged.meta.range.0, 2024);
