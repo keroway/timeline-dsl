@@ -167,7 +167,7 @@ fn check_file(
     // 未解決ブロックがあるときは完了行にも出す。警告は他の警告に埋もれるが、
     // 完了行は必ず最後に出るため見落としにくい。
     let unresolved = count_unresolved_blocks(&file);
-    // error（E116〜E118 の静的参照エラー）は warning_count に含めない。
+    // error（E108 / E116〜E118 の静的参照エラー）は warning_count に含めない。
     // error は `--deny-warnings` の有無に関わらず失敗扱いにする（#943）。
     let error_count = diagnostics.iter().filter(|d| d.severity == "error").count();
     let warning_count = diagnostics.len() - error_count;

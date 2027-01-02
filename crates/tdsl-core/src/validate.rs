@@ -138,11 +138,42 @@ pub struct ReferenceDiagnostic {
     pub span: ast::Span,
 }
 
+/// `map` の props / `apply` の overrides が指定する lane（複数あれば最後の指定が有効）。
+fn lane_prop(props: &[ast::MapProp]) -> Option<&str> {
+    props.iter().rev().find_map(|prop| match prop {
+        ast::MapProp::Lane(lane) => Some(lane.as_str()),
+        _ => None,
+    })
+}
+
+/// 宣言済みの lane ID を宣言順に返す（`group` 内を含む）。自動採番は lowering Pass 1 と同じ規則。
+fn declared_lane_ids(file: &ast::File) -> Vec<String> {
+    let mut auto = 0usize;
+    let mut ids = Vec::new();
+    for stmt in &file.statements {
+        let lanes = match &stmt.node {
+            ast::Statement::Lane(l) => std::slice::from_ref(l),
+            ast::Statement::Group(g) => g.lanes.as_slice(),
+            _ => continue,
+        };
+        for l in lanes {
+            ids.push(
+                l.alias
+                    .clone()
+                    .unwrap_or_else(|| crate::lower::auto_lane_id(&l.label, &mut auto)),
+            );
+        }
+    }
+    ids
+}
+
 /// AST から、ネットワーク不要で判定できる `map` / `apply` の参照エラーを収集する。
 ///
 /// - `map <alias>.<key>` の `alias` が `import ... as <alias>` で宣言されていない → エラー。
 /// - `apply <template> to <import>` の `import` が未宣言 → エラー。
 /// - `apply <template> to <import>` の `template` が未宣言 → エラー。
+/// - `map` の lane、または `apply` の実効 lane（上書きがあればそれ、無ければ
+///   template の lane）が未宣言 → エラー。
 ///
 /// `map` の参照は文法（`dotted_ident`）上必ず `alias.key` 形式（`.` を含む）なので、
 /// 形式不正はパース段階で弾かれる（ここには到達しない）。
@@ -152,7 +183,9 @@ pub struct ReferenceDiagnostic {
 /// （`import` は `alias ?? source_type`、`template` は `alias ?? name` をキーとする）。
 pub fn validate_static_references(file: &ast::File) -> Vec<ReferenceDiagnostic> {
     let mut import_aliases: std::collections::HashSet<&str> = std::collections::HashSet::new();
-    let mut template_keys: std::collections::HashSet<&str> = std::collections::HashSet::new();
+    // 重複宣言は lowering がエラーにする。lane は lowering と同じく最初の宣言を採る。
+    let mut template_lanes: std::collections::HashMap<&str, Option<&str>> =
+        std::collections::HashMap::new();
     for stmt in &file.statements {
         match &stmt.node {
             ast::Statement::Import(imp) => {
@@ -161,11 +194,25 @@ pub fn validate_static_references(file: &ast::File) -> Vec<ReferenceDiagnostic> 
             }
             ast::Statement::Template(t) => {
                 let key = t.alias.as_deref().unwrap_or(t.name.as_str());
-                template_keys.insert(key);
+                template_lanes
+                    .entry(key)
+                    .or_insert_with(|| lane_prop(&t.props));
             }
             _ => {}
         }
     }
+
+    let lane_ids = declared_lane_ids(file);
+    let unknown_lane = |kind: &str, lane: &str, span: ast::Span| {
+        (!lane_ids.iter().any(|id| id == lane)).then(|| ReferenceDiagnostic {
+            code: "E108",
+            message: format!(
+                "{kind} references unknown lane: '{lane}' — {}",
+                crate::lower::lane_suggestion_hint(lane, &lane_ids)
+            ),
+            span,
+        })
+    };
 
     let mut diags = Vec::new();
     for stmt in &file.statements {
@@ -184,6 +231,9 @@ pub fn validate_static_references(file: &ast::File) -> Vec<ReferenceDiagnostic> 
                         span: stmt.span,
                     });
                 }
+                diags.extend(
+                    lane_prop(&m.props).and_then(|lane| unknown_lane("Map", lane, stmt.span)),
+                );
             }
             ast::Statement::Apply(a) => {
                 if !import_aliases.contains(a.import_alias.as_str()) {
@@ -196,7 +246,8 @@ pub fn validate_static_references(file: &ast::File) -> Vec<ReferenceDiagnostic> 
                         span: stmt.span,
                     });
                 }
-                if !template_keys.contains(a.template_alias.as_str()) {
+                let template_lane = template_lanes.get(a.template_alias.as_str());
+                if template_lane.is_none() {
                     diags.push(ReferenceDiagnostic {
                         code: "E118",
                         message: format!(
@@ -206,6 +257,11 @@ pub fn validate_static_references(file: &ast::File) -> Vec<ReferenceDiagnostic> 
                         span: stmt.span,
                     });
                 }
+                diags.extend(
+                    lane_prop(&a.overrides)
+                        .or_else(|| template_lane.copied().flatten())
+                        .and_then(|lane| unknown_lane("Apply", lane, stmt.span)),
+                );
             }
             _ => {}
         }

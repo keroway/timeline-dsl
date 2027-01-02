@@ -574,6 +574,44 @@ apply missing_tmpl to missing_import { lane d; }
     );
 }
 
+/// map の lane と apply の実効 lane（template 由来 / 上書き）が未宣言なら E108（#1301）。
+#[test]
+fn static_refs_unknown_lane_in_map_and_apply() {
+    let src = r#"
+timeline "a" { unit year; range 0..2000; }
+lane "A" as a { kind custom; }
+import wikidata as bar { entity Q2 as z; }
+map bar.z to span { lane ghost; start claim(P580).year; end claim(P582).year; label label@ja; }
+template "t" as t to span { lane nolane; }
+apply t to bar { }
+apply t to bar { lane zzz; }
+"#;
+    let file = tdsl_parser::parse(src).unwrap();
+    let diags = validate::validate_static_references(&file);
+    assert!(diags.iter().all(|d| d.code == "E108"), "{diags:#?}");
+    assert_eq!(diags.len(), 3, "{diags:#?}");
+    for (diag, lane) in diags.iter().zip(["'ghost'", "'nolane'", "'zzz'"]) {
+        assert!(diag.message.contains(lane), "{diags:#?}");
+    }
+}
+
+/// 上書きで置き換わる template の lane は指摘しない。group 内と自動採番の lane は宣言済み。
+#[test]
+fn static_refs_override_group_and_auto_lane_are_declared() {
+    let src = r#"
+timeline "a" { unit year; range 0..2000; }
+group "g" { lane "G" as grouped { kind custom; } }
+lane "日本" { kind custom; }
+import wikidata as bar { entity Q2 as z; }
+template "t" as t to span { lane nolane; }
+apply t to bar { lane grouped; }
+map bar.z to span { lane lane_0; label label@ja; }
+"#;
+    let file = tdsl_parser::parse(src).unwrap();
+    let diags = validate::validate_static_references(&file);
+    assert!(diags.is_empty(), "{diags:#?}");
+}
+
 /// `validate_static_references` が返すコードも、すべてカタログに節がある（#910）。
 #[test]
 fn static_reference_codes_exist_in_catalog() {

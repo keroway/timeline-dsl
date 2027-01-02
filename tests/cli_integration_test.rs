@@ -1039,6 +1039,32 @@ fn check_undeclared_map_import_alias_deny_warnings_exits_nonzero() {
     );
 }
 
+/// `tdsl check` fails on undeclared lanes in `map` / `apply`, which offline
+/// lowering (no Pass 4) never evaluates (#1301).
+#[test]
+fn check_undeclared_map_and_apply_lane_exits_nonzero() {
+    let path = unique_temp("e108.tdsl");
+    std::fs::write(
+        &path,
+        r#"timeline "a" { unit year; range 0..2000; } lane "A" as a { kind custom; } import wikidata as bar { entity Q2 as z; } map bar.z to span { lane ghost; start claim(P580).year; end claim(P582).year; label label@ja; } template "t" as t to span { lane nolane; } apply t to bar { lane zzz; } event a 10 "e" {};
+"#,
+    )
+    .expect("write fixture");
+    let out = tdsl_bin()
+        .arg("check")
+        .arg(&path)
+        .output()
+        .expect("failed to run tdsl");
+    let _ = std::fs::remove_file(&path);
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(!out.status.success(), "E108 must fail check: {stderr}");
+    assert!(stderr.contains("E108"), "expected E108: {stderr}");
+    assert!(stderr.contains("'ghost'"), "{stderr}");
+    assert!(stderr.contains("'zzz'"), "{stderr}");
+    assert!(!stderr.contains("'nolane'"), "overridden lane: {stderr}");
+    assert!(!stderr.contains("OK:"), "{stderr}");
+}
+
 /// `tdsl build --offline` also surfaces the E116 diagnostic (#910: previously
 /// only the LSP reported this; CLI offline paths passed silently).
 #[test]
