@@ -267,6 +267,10 @@ Provides finer control than whole-block policies like `merge_by_source` — lets
 | `label` / `time` / `tags` | `wikidata` | Prefer the Wikidata value (overwrite the manual value) |
 | `label` / `time` / `tags` | `merge` | Keep both (union for `tags`; Wikidata value adopted for `label`/`time`) |
 
+**`time` selects whole points in time.** Year, month, day, hour, minute, second and UTC offset all
+come from the same side; missing precision is never filled from the other side. A `now` (ongoing)
+end follows the same side, so with `time: wikidata` / `merge` the imported end replaces `now`.
+
 ### map
 
 Defines rules for converting imported entities into timeline items.
