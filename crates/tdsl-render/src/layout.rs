@@ -509,6 +509,14 @@ pub(crate) struct AxisBounds {
     /// `timeline.range` gave this end a month or finer precision.
     start_precise: bool,
     end_precise: bool,
+    /// Edges of the declared range, before any widening for offsets. Items are
+    /// dropped against these, not against the widened axis.
+    range_start: f64,
+    range_end: f64,
+    /// The declared range in UTC seconds, when both ends carry an offset.
+    range_utc: Option<(i128, i128)>,
+    /// Wall-clock extent of items the axis was widened for.
+    widened: Option<(TimeTupleSec, TimeTupleSec)>,
 }
 
 impl AxisBounds {
@@ -520,6 +528,10 @@ impl AxisBounds {
             end: year_max as f64,
             start_precise: false,
             end_precise: false,
+            range_start: year_min as f64,
+            range_end: year_max as f64,
+            range_utc: None,
+            widened: None,
         }
     }
 
@@ -561,6 +573,8 @@ impl AxisBounds {
         if axis.end <= axis.start {
             return Self::whole_years(first, year_max);
         }
+        axis.range_start = axis.start;
+        axis.range_end = axis.end;
         axis
     }
 
@@ -577,13 +591,16 @@ impl AxisBounds {
         ) else {
             return;
         };
-        let Some((range_first, range_last)) = subday_range_bounds_sec(meta) else {
+        let Some((mut range_first, mut range_last)) = subday_range_bounds_sec(meta) else {
             return;
         };
-        let utc =
-            |time: TimeTupleSec, offset: i16| calendar_seconds(time) - i128::from(offset) * 60;
-        let first_utc = utc(range_first, start_offset);
-        let last_utc = utc(range_last, end_offset);
+        // Same seconds as the axis edges (not padded to :59 like tick bounds).
+        range_first.5 = meta.range_start_second.unwrap_or(0);
+        range_last.5 = meta.range_end_second.unwrap_or(0);
+        let first_utc = utc_seconds(range_first, start_offset);
+        let last_utc = utc_seconds(range_last, end_offset);
+        self.range_utc = Some((first_utc, last_utc));
+        let utc = utc_seconds;
 
         for item in items {
             let Some(((first, first_offset), (last, last_offset))) = offset_extent(item) else {
@@ -608,7 +625,21 @@ impl AxisBounds {
             self.end = self.end.max(tuple_frac(visible_last));
             self.year_min = self.year_min.min(visible_first.0);
             self.year_max = self.year_max.max(visible_last.0);
+            self.widened = Some(match self.widened {
+                Some((first, last)) => (first.min(visible_first), last.max(visible_last)),
+                None => (visible_first, visible_last),
+            });
         }
+    }
+
+    /// Calendar bounds for sub-day ticks: the declared range, plus whatever the
+    /// axis was widened by.
+    fn tick_bounds(&self, meta: &tdsl_core::ir::Meta) -> Option<(TimeTupleSec, TimeTupleSec)> {
+        let (first, last) = subday_range_bounds_sec(meta)?;
+        Some(match self.widened {
+            Some((wide_first, wide_last)) => (first.min(wide_first), last.max(wide_last)),
+            None => (first, last),
+        })
     }
 
     /// Length of the axis in years.
@@ -629,10 +660,18 @@ impl AxisBounds {
         self.contains(frac) && (self.end_precise || frac < self.end)
     }
 
-    /// Whether the extent `[first, last]` lies wholly beyond a precise end.
-    /// Year-precision ends are handled by the year comparison at the caller.
-    fn excludes(&self, first: f64, last: f64) -> bool {
-        (self.start_precise && last < self.start) || (self.end_precise && first > self.end)
+    /// Whether `item`, spanning `[first, last]` in wall-clock fractions, lies
+    /// wholly beyond a precise end of the declared range. Values with offsets
+    /// are compared in UTC, as validation does (ADR 0003 D2). Year-precision
+    /// ends are handled by the year comparison at the caller.
+    fn excludes(&self, item: &Item, first: f64, last: f64) -> bool {
+        if let (Some((range_first, range_last)), Some(((a, a_offset), (b, b_offset)))) =
+            (self.range_utc, offset_extent(item))
+        {
+            return utc_seconds(b, b_offset) < range_first || utc_seconds(a, a_offset) > range_last;
+        }
+        (self.start_precise && last < self.range_start)
+            || (self.end_precise && first > self.range_end)
     }
 
     /// Distance in years from the start of the axis to `year`.
@@ -675,25 +714,37 @@ pub struct LayoutModel<'a> {
     pub(crate) table_top_y: f64,
 }
 
+/// The time axis for `ir`. Callers that render subsets of the items on separate
+/// pages compute it once from the whole IR, so that the pages share one axis.
+pub(crate) fn axis_bounds(ir: &TimelineIr) -> Result<AxisBounds, RenderError> {
+    let (first, last) = ir.meta.range;
+    if last >= first {
+        let mut axis = AxisBounds::from_range(&ir.meta);
+        axis.widen_for_offsets(&ir.meta, &ir.items);
+        return Ok(axis);
+    }
+    // range が degenerate な場合は items から導出する。導出もできない
+    // (日付を持つ item が 1 つも無い) 場合は、以前は (0, 2000) という
+    // 魔法の既定値に握りつぶしていた。不正な range が「西暦 0〜2000 年の
+    // 年表」として静かに描画されるため、明示エラーにする (#765)。
+    let (year_min, year_max) = derive_range_from_items(ir).ok_or(RenderError::DegenerateRange {
+        start: first,
+        end: last,
+    })?;
+    Ok(AxisBounds::whole_years(year_min, year_max))
+}
+
 impl<'a> LayoutModel<'a> {
     pub fn compute(ir: &'a TimelineIr, opts: RenderOptions) -> Result<Self, RenderError> {
-        let (first, last) = ir.meta.range;
-        let axis = if last >= first {
-            let mut axis = AxisBounds::from_range(&ir.meta);
-            axis.widen_for_offsets(&ir.meta, &ir.items);
-            axis
-        } else {
-            // range が degenerate な場合は items から導出する。導出もできない
-            // (日付を持つ item が 1 つも無い) 場合は、以前は (0, 2000) という
-            // 魔法の既定値に握りつぶしていた。不正な range が「西暦 0〜2000 年の
-            // 年表」として静かに描画されるため、明示エラーにする (#765)。
-            let (year_min, year_max) =
-                derive_range_from_items(ir).ok_or(RenderError::DegenerateRange {
-                    start: first,
-                    end: last,
-                })?;
-            AxisBounds::whole_years(year_min, year_max)
-        };
+        let axis = axis_bounds(ir)?;
+        Self::compute_with_axis(ir, opts, axis)
+    }
+
+    pub(crate) fn compute_with_axis(
+        ir: &'a TimelineIr,
+        opts: RenderOptions,
+        axis: AxisBounds,
+    ) -> Result<Self, RenderError> {
         let AxisBounds {
             year_min, year_max, ..
         } = axis;
@@ -708,7 +759,13 @@ impl<'a> LayoutModel<'a> {
         // the range is allocated.
         let tick_step =
             pick_tick_step(year_max.saturating_sub(year_min), opts.scale, AXIS_LABEL_PX);
-        check_axis_limits(time_span, tick_step, &ir.meta, &opts)?;
+        check_axis_limits(
+            time_span,
+            tick_step,
+            &ir.meta,
+            axis.tick_bounds(&ir.meta),
+            &opts,
+        )?;
 
         // #565: Zigzag is mutually exclusive with the #549 bar sub-row stacking
         // (an alternative overlap-avoidance strategy), and only applies when the
@@ -1181,18 +1238,18 @@ impl<'a> LayoutModel<'a> {
         let Some((mut current, end)) = self.subday_range_bounds() else {
             return Vec::new();
         };
+        // Hour ticks are drawn on the hour, so step from the hour, not from the
+        // range start's minute.
+        current.4 = 0;
 
         let mut ticks = Vec::new();
         while current <= end {
-            let (year, month, day, hour, minute) = current;
+            let (year, month, day, hour, _) = current;
             // A day-precision range end closes the axis at 00:00 of that day.
-            if self.axis.contains(to_year_frac(
-                year,
-                Some(month),
-                Some(day),
-                Some(hour),
-                Some(minute),
-            )) {
+            if self
+                .axis
+                .contains(to_year_frac(year, Some(month), Some(day), Some(hour), None))
+            {
                 ticks.push((year, month, day, hour));
             }
             current = advance_time_minutes(current, i64::from(step / 60));
@@ -1249,7 +1306,7 @@ impl<'a> LayoutModel<'a> {
             return Vec::new();
         };
 
-        let Some((mut current, end)) = subday_range_bounds_sec(&self.ir.meta) else {
+        let Some((mut current, end)) = self.axis.tick_bounds(&self.ir.meta) else {
             return Vec::new();
         };
 
@@ -1271,28 +1328,14 @@ impl<'a> LayoutModel<'a> {
         ticks
     }
 
-    /// Declared date/time bounds for sub-day axes. Requires at least month/day
+    /// Date/time bounds for sub-day axes. Requires at least month/day
     /// precision on both range endpoints; otherwise `unit hour/minute` has no
     /// meaningful bounded tick domain and returns no sub-day ticks instead of
     /// exploding to an entire padded year.
     fn subday_range_bounds(&self) -> Option<(TimeTuple, TimeTuple)> {
-        let meta = &self.ir.meta;
-        Some((
-            (
-                meta.range.0,
-                meta.range_start_month?,
-                meta.range_start_day?,
-                meta.range_start_hour.unwrap_or(0),
-                meta.range_start_minute.unwrap_or(0),
-            ),
-            (
-                meta.range.1,
-                meta.range_end_month?,
-                meta.range_end_day?,
-                meta.range_end_hour.unwrap_or(23),
-                meta.range_end_minute.unwrap_or(59),
-            ),
-        ))
+        let (first, last) = self.axis.tick_bounds(&self.ir.meta)?;
+        let minutes = |(y, mo, d, h, mi, _): TimeTupleSec| (y, mo, d, h, mi);
+        Some((minutes(first), minutes(last)))
     }
 
     /// Tick positions (year values) on the axis, both edges included.
@@ -1731,7 +1774,7 @@ fn compute_item<'a>(item: &'a Item, items: &mut Vec<LaidItem<'a>>, args: ItemLay
     {
         return;
     }
-    if bar_interval(item).is_some_and(|(first, last)| axis.excludes(first, last)) {
+    if bar_interval(item).is_some_and(|(first, last)| axis.excludes(item, first, last)) {
         return;
     }
 
@@ -1903,7 +1946,7 @@ fn compute_item<'a>(item: &'a Item, items: &mut Vec<LaidItem<'a>>, args: ItemLay
                 *time_minute,
                 *time_second,
             );
-            if axis.excludes(frac, frac) {
+            if axis.excludes(item, frac, frac) {
                 return;
             }
             let primary = primary_anchor + (frac - axis.start) * opts.scale;
@@ -2908,6 +2951,11 @@ fn end_frac_with_second(
     }
 }
 
+/// Seconds since the epoch of [`calendar_seconds`], normalized to UTC.
+fn utc_seconds(time: TimeTupleSec, offset_minutes: i16) -> i128 {
+    calendar_seconds(time) - i128::from(offset_minutes) * 60
+}
+
 /// Wall-clock endpoints and UTC offsets of an item written with offsets.
 /// `None` when either endpoint has no offset.
 fn offset_extent(item: &Item) -> Option<((TimeTupleSec, i16), (TimeTupleSec, i16))> {
@@ -3221,11 +3269,11 @@ fn subday_range_bounds_sec(meta: &tdsl_core::ir::Meta) -> Option<(TimeTupleSec, 
 }
 
 /// Number of sub-day minor ticks the declared range would produce.
-fn subday_tick_count(meta: &tdsl_core::ir::Meta, scale: f64) -> f64 {
-    let Some(step) = subday_step_seconds(&meta.unit, scale) else {
+fn subday_tick_count(unit: &str, bounds: Option<(TimeTupleSec, TimeTupleSec)>, scale: f64) -> f64 {
+    let Some(step) = subday_step_seconds(unit, scale) else {
         return 0.0;
     };
-    let Some((start, end)) = subday_range_bounds_sec(meta) else {
+    let Some((start, end)) = bounds else {
         return 0.0;
     };
     // 座標は月ごとに 1 日の幅が違うため、本数は座標差ではなく暦上の経過秒から数える。
@@ -3252,6 +3300,7 @@ fn check_axis_limits(
     time_span: f64,
     tick_step: i64,
     meta: &tdsl_core::ir::Meta,
+    tick_bounds: Option<(TimeTupleSec, TimeTupleSec)>,
     opts: &RenderOptions,
 ) -> Result<(), RenderError> {
     let axis_px = time_span * opts.scale;
@@ -3283,7 +3332,7 @@ fn check_axis_limits(
     let ticks = time_span / tick_step as f64;
     let count = ticks
         .max(time_span * f64::max(grid_per_year, minor_per_year))
-        .max(subday_tick_count(meta, opts.scale));
+        .max(subday_tick_count(&meta.unit, tick_bounds, opts.scale));
     if count > MAX_AXIS_POSITIONS as f64 {
         return Err(RenderError::TooManyAxisPositions {
             count: count as u64,
@@ -4153,6 +4202,76 @@ event l 2024-01-02T20:00+09:00 "outside" {};
         assert_eq!(layout.axis.start, tuple_frac((2023, 12, 31, 20, 0, 0)));
         assert_eq!(layout.axis.end, tuple_frac((2024, 1, 1, 20, 0, 0)));
         assert_eq!(layout.items.len(), 2);
+    }
+
+    fn layout_source(source: &str, opts: RenderOptions, check: impl FnOnce(&LayoutModel)) {
+        let file = tdsl_parser::parse(source).unwrap();
+        let ir = tdsl_core::lower::lower_static(&file).unwrap();
+        check(&LayoutModel::compute(&ir, opts).unwrap());
+    }
+
+    fn hour_scale() -> RenderOptions {
+        RenderOptions {
+            scale: 365.25 * 24.0 * 6.0,
+            ..RenderOptions::default()
+        }
+    }
+
+    #[test]
+    fn items_are_dropped_against_the_declared_range_not_the_widened_axis() {
+        let source = r#"
+timeline "t" { unit hour; range 2024-01-01T00:00Z..2024-01-01T12:00Z; }
+lane "l" as l { kind custom; }
+event l 2024-01-01T20:00+09:00 "inside" {};
+event l 2024-01-01T15:00Z "outside" {};
+"#;
+        layout_source(source, hour_scale(), |layout| {
+            assert_eq!(layout.items.len(), 1);
+            // 時目盛りは広げた軸の端まで続く。
+            assert_eq!(layout.hour_ticks().last(), Some(&(2024, 1, 1, 20)));
+        });
+    }
+
+    #[test]
+    fn axis_does_not_widen_for_seconds_the_range_does_not_include() {
+        let source = r#"
+timeline "t" { unit second; range 2024-01-01T00:00Z..2024-01-01T12:00Z; }
+lane "l" as l { kind custom; }
+span l 2024-01-01T19:00+09:00..2024-01-01T22:00+09:00 "s" {};
+"#;
+        layout_source(source, RenderOptions::default(), |layout| {
+            assert_eq!(layout.axis.end, tuple_frac((2024, 1, 1, 21, 0, 0)));
+        });
+    }
+
+    #[test]
+    fn hour_ticks_are_on_the_hour_when_the_range_starts_mid_hour() {
+        let source = r#"
+timeline "t" { unit hour; range 2024-01-01T20:17..2024-01-01T23:05; }
+lane "l" as l { kind custom; }
+"#;
+        layout_source(source, hour_scale(), |layout| {
+            let hours: Vec<u8> = layout.hour_ticks().iter().map(|tick| tick.3).collect();
+            assert_eq!(hours, [21, 22, 23]);
+        });
+    }
+
+    #[test]
+    fn lane_pages_share_one_time_axis() {
+        let source = r#"
+timeline "t" { unit hour; range 2024-01-01T00:00Z..2024-01-01T12:00Z; }
+lane "a" as a { kind custom; order 1; }
+lane "b" as b { kind custom; order 2; }
+event a 2024-01-01T06:00Z "plain" {};
+event b 2024-01-01T20:00+09:00 "widening" {};
+"#;
+        let file = tdsl_parser::parse(source).unwrap();
+        let ir = tdsl_core::lower::lower_static(&file).unwrap();
+        let pages = crate::pagination::paginate_svg_by_lane_groups(&ir, &hour_scale(), 1)
+            .unwrap()
+            .pages;
+        let width = |svg: &str| svg.split("viewBox=\"").nth(1).unwrap()[..20].to_owned();
+        assert_eq!(width(&pages[0].svg), width(&pages[1].svg));
     }
 
     #[test]
@@ -5246,7 +5365,7 @@ event l 2024-01-02T20:00+09:00 "outside" {};
             meta.range_end_hour = Some(0);
             meta.range_end_minute = Some(0);
             meta.range_end_second = Some(0);
-            subday_tick_count(&meta, scale)
+            subday_tick_count(&meta.unit, subday_range_bounds_sec(&meta), scale)
         };
         // 11 日間はどの月でも 950,400 秒 + 始点の 1 本
         assert_eq!(count(2023, (1, 1), (1, 12)), 950_401.0);

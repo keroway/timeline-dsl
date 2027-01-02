@@ -31,7 +31,8 @@ use tdsl_core::ir::{Item, Lane, TimelineIr};
 
 use crate::RenderError;
 use crate::layout::{
-    LayoutModel, RenderOptions, collect_table_rows, lane_label_lookup, single_table_page_height,
+    LayoutModel, RenderOptions, axis_bounds, collect_table_rows, lane_label_lookup,
+    single_table_page_height,
 };
 use crate::svg::{render_svg, render_table_page_svg};
 
@@ -137,6 +138,9 @@ pub fn paginate_svg_by_lane_groups(
         return Err(PaginationError::NoLanes);
     }
 
+    // Computed from every item, so that no page gets its own time axis.
+    let axis = axis_bounds(ir)?;
+
     let mut pages = Vec::with_capacity(chunks.len());
     // Tracks the chart page width so the trailing table page (if any) can
     // share the same page width; all chart pages have the same width because
@@ -160,7 +164,7 @@ pub fn paginate_svg_by_lane_groups(
             show_table: false,
             ..opts.clone()
         };
-        let layout = LayoutModel::compute(&page_ir, chart_opts)?;
+        let layout = LayoutModel::compute_with_axis(&page_ir, chart_opts, axis)?;
         chart_width = layout.total_width;
         let svg = render_svg(&layout)?;
         pages.push(ChartPage {
