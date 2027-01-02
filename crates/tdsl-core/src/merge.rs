@@ -217,10 +217,15 @@ pub fn merge_irs(irs: Vec<TimelineIr>) -> (TimelineIr, MergeWarnings) {
     (merged, warnings)
 }
 
-/// Names of the groups whose lanes are not adjacent in render order (`order`, `id`).
+/// Render order of lanes: `order`, ties broken by lane ID.
+fn render_order(a: &Lane, b: &Lane) -> std::cmp::Ordering {
+    (a.order, &a.id).cmp(&(b.order, &b.id))
+}
+
+/// Names of the groups whose lanes are not adjacent in render order.
 fn split_groups(lanes: &[Lane]) -> BTreeSet<String> {
     let mut sorted: Vec<&Lane> = lanes.iter().collect();
-    sorted.sort_by(|a, b| (a.order, &a.id).cmp(&(b.order, &b.id)));
+    sorted.sort_by(|a, b| render_order(a, b));
 
     let mut seen = HashSet::new();
     let mut split = BTreeSet::new();
@@ -240,7 +245,7 @@ fn split_groups(lanes: &[Lane]) -> BTreeSet<String> {
 
 /// Order the merged lanes.
 ///
-/// Lanes are sorted by `order`, so files may interleave. When that would split a
+/// Lanes are sorted in render order, so files may interleave. When that would split a
 /// group which every input keeps together, lanes are instead laid out file by
 /// file, lanes of one group are gathered, and `order` is raised where needed.
 /// `file_ends` holds the end index in `lanes` of each input's lanes.
@@ -255,7 +260,7 @@ fn arrange_lanes(
         .map(|name| format!("'{name}'"))
         .collect();
     if broken.is_empty() {
-        lanes.sort_by_key(|l| l.order);
+        lanes.sort_by(render_order);
         return lanes;
     }
     warnings.push(format!(
@@ -265,7 +270,7 @@ fn arrange_lanes(
 
     let mut start = 0;
     for &end in file_ends {
-        lanes[start..end].sort_by(|a, b| (a.order, &a.id).cmp(&(b.order, &b.id)));
+        lanes[start..end].sort_by(render_order);
         start = end;
     }
 
@@ -633,6 +638,22 @@ mod tests {
 
         assert_eq!(lane_orders(&merged), [("a", 10), ("b", 20), ("c", 30)]);
         assert!(warnings.is_empty());
+    }
+
+    #[test]
+    fn merge_breaks_order_ties_by_lane_id_so_groups_stay_contiguous() {
+        let (merged, warnings) = merge_irs(vec![
+            file(vec![grouped("z", None, 20)]),
+            file(vec![
+                grouped("a", Some("G"), 10),
+                grouped("c", Some("G"), 20),
+            ]),
+        ]);
+
+        assert_eq!(lane_orders(&merged), [("a", 10), ("c", 20), ("z", 20)]);
+        assert!(warnings.is_empty());
+        let source = crate::decompile::decompile(&merged);
+        assert_eq!(source.matches(r#"group "G""#).count(), 1, "{source}");
     }
 
     #[test]
