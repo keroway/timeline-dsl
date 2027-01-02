@@ -886,6 +886,31 @@ fn unknown_import_source_name_is_reported_by_check_and_build() {
             );
             assert_eq!(stderr.contains("W214"), warned, "{args:?}: {stderr}");
         }
+        // Online build: an import without entries never reaches the network.
+        std::fs::write(
+            &path,
+            format!(
+                "timeline \"a\" {{ unit year; range 0..2000; }}\n\
+                 import {source_name} as bar {{ }}\n"
+            ),
+        )
+        .expect("write fixture");
+        {
+            let args = &["build"][..];
+            let out = tdsl_bin()
+                .args(args)
+                .arg(&path)
+                .output()
+                .expect("failed to run tdsl");
+            let stderr = String::from_utf8_lossy(&out.stderr);
+            assert!(out.status.success(), "{args:?}: {stderr}");
+            assert_eq!(
+                stderr.contains("Warning [W214] line 2: unknown import source name: wikidta"),
+                warned,
+                "{args:?}: {stderr}"
+            );
+            assert_eq!(stderr.contains("W214"), warned, "{args:?}: {stderr}");
+        }
         let _ = std::fs::remove_file(&path);
     }
 }
