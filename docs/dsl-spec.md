@@ -325,6 +325,10 @@ import wikidata as wd {
 | `label` / `time` / `tags` | `wikidata` | Wikidata側を優先（手動定義を上書き） |
 | `label` / `time` / `tags` | `merge` | 両方を保持（`tags` では和集合、`label`/`time`はWikidata側を採用） |
 
+**`time` は時点単位で選ぶ。** 年・月・日・時・分・秒・UTC オフセットをまとめて片方の出典から
+取り、精度の不足分をもう一方で補わない。終端は `now`（継続中）の指定も同じ側に従うため、
+`time: wikidata` / `merge` では取り込んだ終了時点が `now` を置き換える。
+
 **フィールド単位のマージは、同じ種別のアイテムどうしでのみ定義される。**
 ID が衝突したアイテムの種別が食い違う場合（例: 手書きの `event` と Wikidata の `span`）は
 エラー `E114` になり、既存アイテムは置換されない。

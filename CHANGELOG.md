@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **`policy field_priority` の `time` が年にしか効かず、月日や `now` が別の出典から混ざるのを修正**: 年から UTC オフセットまでと終端の `now` を、指定した側からまとめて取る。手書き項目と ID が衝突するファイルの出力が変わる場合がある（#1305）
 - **`map` / `template` / `apply` の未定義 lane が `check` を通るのを修正**: `check` と LSP は E108 のエラーを出し、`build --offline` は警告を出す。`apply` で上書きされる `template` の lane は対象外。これまで `check` が成功していたファイルが失敗する場合がある（#1301）
 - **`color_map` に非対応の色（5 桁の hex や `rgb()` など）を書いても何も知らされないのを修正**: `check` / LSP / WASM の `check_source` が警告 W215 を、`lint` が `unsupported_color` を出す。描画と IR は変わらない（#1300）
 - **`import` の提供元名を綴り誤っても（`wikidta` など）何も知らされないのを修正**: `check` / `build` / `render` / LSP / WASM の `check_source` が、`wikidata` 以外の名前に警告 W214 を出す。取得の動作と IR は変わらない（#1299）

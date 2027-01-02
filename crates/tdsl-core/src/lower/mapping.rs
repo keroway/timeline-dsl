@@ -642,15 +642,24 @@ pub(crate) fn merge_items_by_field_priority(
     incoming: Item,
     config: &ast::FieldPriorityConfig,
 ) -> Result<Item, crate::error::LoweringError> {
+    use crate::ir::TimeParts as Point;
     use ast::FieldStrategy;
 
     let pick_label = |ex: String, inc: String| match config.label {
         FieldStrategy::Manual => ex,
         FieldStrategy::Wikidata | FieldStrategy::Merge => inc,
     };
-    let pick_time = |ex: i64, inc: i64| match config.time {
+    // 時点は年から UTC オフセットまでをまとめて片側から選ぶ。フィールドごとに
+    // 混ぜると、どちらの出典にも無い日付ができる（#1305）。
+    let pick_time = |ex: Point, inc: Point| match config.time {
         FieldStrategy::Manual => ex,
         FieldStrategy::Wikidata | FieldStrategy::Merge => inc,
+    };
+    // 終端は `now`（end_open）も時点と同じ側から取る。取り込み側は `now` を持たない
+    // （#550 は DSL 専用）。
+    let pick_end = |ex: Point, ex_open: bool, inc: Point| match config.time {
+        FieldStrategy::Manual => (ex, ex_open),
+        FieldStrategy::Wikidata | FieldStrategy::Merge => (inc, false),
     };
     let merge_tags = |ex: Vec<String>, inc: Vec<String>| match config.tags {
         FieldStrategy::Manual => ex,
@@ -714,38 +723,76 @@ pub(crate) fn merge_items_by_field_priority(
                 end_offset_minutes: in_eoff,
                 ..
             },
-        ) => Item::Span {
-            id,
-            lane,
-            start: pick_time(ex_start, in_start),
-            end: pick_time(ex_end, in_end),
-            label: pick_label(ex_label, in_label),
-            tags: merge_tags(ex_tags, in_tags),
-            source,
-            origin,
-            note,
-            link,
-            color,
-            start_month: in_sm.or(ex_sm),
-            start_day: in_sd.or(ex_sd),
-            start_hour: in_sh.or(ex_sh),
-            start_minute: in_smin.or(ex_smin),
-            // Wikidata (incoming) は常に None なので実質既存値を保持する（ADR 0003 D5）。
-            start_second: in_ssec.or(ex_ssec),
-            start_offset_minutes: in_soff.or(ex_soff),
-            end_month: in_em.or(ex_em),
-            end_day: in_ed.or(ex_ed),
-            end_hour: in_eh.or(ex_eh),
-            end_minute: in_emin.or(ex_emin),
-            end_second: in_esec.or(ex_esec),
-            end_offset_minutes: in_eoff.or(ex_eoff),
-            // Field-priority merges only ever combine an existing (possibly
-            // manual, possibly open-ended) item with an imported (Wikidata)
-            // one; imported items never carry `now` semantics (#550 is
-            // DSL-only), so the existing item's flag is preserved as-is.
-            end_open: ex_end_open,
-            source_span,
-        },
+        ) => {
+            let start = pick_time(
+                Point {
+                    year: ex_start,
+                    month: ex_sm,
+                    day: ex_sd,
+                    hour: ex_sh,
+                    minute: ex_smin,
+                    second: ex_ssec,
+                    offset_minutes: ex_soff,
+                },
+                Point {
+                    year: in_start,
+                    month: in_sm,
+                    day: in_sd,
+                    hour: in_sh,
+                    minute: in_smin,
+                    second: in_ssec,
+                    offset_minutes: in_soff,
+                },
+            );
+            let (end, end_open) = pick_end(
+                Point {
+                    year: ex_end,
+                    month: ex_em,
+                    day: ex_ed,
+                    hour: ex_eh,
+                    minute: ex_emin,
+                    second: ex_esec,
+                    offset_minutes: ex_eoff,
+                },
+                ex_end_open,
+                Point {
+                    year: in_end,
+                    month: in_em,
+                    day: in_ed,
+                    hour: in_eh,
+                    minute: in_emin,
+                    second: in_esec,
+                    offset_minutes: in_eoff,
+                },
+            );
+            Item::Span {
+                id,
+                lane,
+                start: start.year,
+                end: end.year,
+                label: pick_label(ex_label, in_label),
+                tags: merge_tags(ex_tags, in_tags),
+                source,
+                origin,
+                note,
+                link,
+                color,
+                start_month: start.month,
+                start_day: start.day,
+                start_hour: start.hour,
+                start_minute: start.minute,
+                start_second: start.second,
+                start_offset_minutes: start.offset_minutes,
+                end_month: end.month,
+                end_day: end.day,
+                end_hour: end.hour,
+                end_minute: end.minute,
+                end_second: end.second,
+                end_offset_minutes: end.offset_minutes,
+                end_open,
+                source_span,
+            }
+        }
         (
             Item::Event {
                 id,
@@ -778,25 +825,47 @@ pub(crate) fn merge_items_by_field_priority(
                 time_offset_minutes: in_toff,
                 ..
             },
-        ) => Item::Event {
-            id,
-            lane,
-            time: pick_time(ex_time, in_time),
-            label: pick_label(ex_label, in_label),
-            tags: merge_tags(ex_tags, in_tags),
-            source,
-            origin,
-            note,
-            link,
-            color,
-            time_month: in_tm.or(ex_tm),
-            time_day: in_td.or(ex_td),
-            time_hour: in_th.or(ex_th),
-            time_minute: in_tmin.or(ex_tmin),
-            time_second: in_tsec.or(ex_tsec),
-            time_offset_minutes: in_toff.or(ex_toff),
-            source_span,
-        },
+        ) => {
+            let time = pick_time(
+                Point {
+                    year: ex_time,
+                    month: ex_tm,
+                    day: ex_td,
+                    hour: ex_th,
+                    minute: ex_tmin,
+                    second: ex_tsec,
+                    offset_minutes: ex_toff,
+                },
+                Point {
+                    year: in_time,
+                    month: in_tm,
+                    day: in_td,
+                    hour: in_th,
+                    minute: in_tmin,
+                    second: in_tsec,
+                    offset_minutes: in_toff,
+                },
+            );
+            Item::Event {
+                id,
+                lane,
+                time: time.year,
+                label: pick_label(ex_label, in_label),
+                tags: merge_tags(ex_tags, in_tags),
+                source,
+                origin,
+                note,
+                link,
+                color,
+                time_month: time.month,
+                time_day: time.day,
+                time_hour: time.hour,
+                time_minute: time.minute,
+                time_second: time.second,
+                time_offset_minutes: time.offset_minutes,
+                source_span,
+            }
+        }
         (
             Item::EventRange {
                 id,
@@ -844,33 +913,76 @@ pub(crate) fn merge_items_by_field_priority(
                 end_offset_minutes: in_eoff,
                 ..
             },
-        ) => Item::EventRange {
-            id,
-            lane,
-            start: pick_time(ex_start, in_start),
-            end: pick_time(ex_end, in_end),
-            label: pick_label(ex_label, in_label),
-            tags: merge_tags(ex_tags, in_tags),
-            source,
-            origin,
-            note,
-            link,
-            color,
-            start_month: in_sm.or(ex_sm),
-            start_day: in_sd.or(ex_sd),
-            start_hour: in_sh.or(ex_sh),
-            start_minute: in_smin.or(ex_smin),
-            start_second: in_ssec.or(ex_ssec),
-            start_offset_minutes: in_soff.or(ex_soff),
-            end_month: in_em.or(ex_em),
-            end_day: in_ed.or(ex_ed),
-            end_hour: in_eh.or(ex_eh),
-            end_minute: in_emin.or(ex_emin),
-            end_second: in_esec.or(ex_esec),
-            end_offset_minutes: in_eoff.or(ex_eoff),
-            end_open: ex_end_open,
-            source_span,
-        },
+        ) => {
+            let start = pick_time(
+                Point {
+                    year: ex_start,
+                    month: ex_sm,
+                    day: ex_sd,
+                    hour: ex_sh,
+                    minute: ex_smin,
+                    second: ex_ssec,
+                    offset_minutes: ex_soff,
+                },
+                Point {
+                    year: in_start,
+                    month: in_sm,
+                    day: in_sd,
+                    hour: in_sh,
+                    minute: in_smin,
+                    second: in_ssec,
+                    offset_minutes: in_soff,
+                },
+            );
+            let (end, end_open) = pick_end(
+                Point {
+                    year: ex_end,
+                    month: ex_em,
+                    day: ex_ed,
+                    hour: ex_eh,
+                    minute: ex_emin,
+                    second: ex_esec,
+                    offset_minutes: ex_eoff,
+                },
+                ex_end_open,
+                Point {
+                    year: in_end,
+                    month: in_em,
+                    day: in_ed,
+                    hour: in_eh,
+                    minute: in_emin,
+                    second: in_esec,
+                    offset_minutes: in_eoff,
+                },
+            );
+            Item::EventRange {
+                id,
+                lane,
+                start: start.year,
+                end: end.year,
+                label: pick_label(ex_label, in_label),
+                tags: merge_tags(ex_tags, in_tags),
+                source,
+                origin,
+                note,
+                link,
+                color,
+                start_month: start.month,
+                start_day: start.day,
+                start_hour: start.hour,
+                start_minute: start.minute,
+                start_second: start.second,
+                start_offset_minutes: start.offset_minutes,
+                end_month: end.month,
+                end_day: end.day,
+                end_hour: end.hour,
+                end_minute: end.minute,
+                end_second: end.second,
+                end_offset_minutes: end.offset_minutes,
+                end_open,
+                source_span,
+            }
+        }
         (existing, incoming) => {
             return Err(crate::error::LoweringError::FieldPriorityTypeMismatch {
                 id: item_id(&existing).to_string(),
@@ -948,6 +1060,102 @@ mod field_priority_tests {
             end_offset_minutes: None,
             end_open: false,
             source_span: None,
+        }
+    }
+
+    /// 手書き側。時刻の全フィールドを埋め、range は `now`（end_open）にする。
+    fn manual_side() -> [Item; 3] {
+        let mut span = span("s", "l");
+        if let Item::Span {
+            start_month,
+            start_day,
+            start_hour,
+            start_minute,
+            start_second,
+            start_offset_minutes,
+            end_month,
+            end_day,
+            end_hour,
+            end_minute,
+            end_second,
+            end_offset_minutes,
+            end_open,
+            ..
+        } = &mut span
+        {
+            (*start_month, *start_day) = (Some(5), Some(6));
+            (*start_hour, *start_minute, *start_second) = (Some(7), Some(8), Some(9));
+            *start_offset_minutes = Some(540);
+            (*end_month, *end_day) = (Some(10), Some(11));
+            (*end_hour, *end_minute, *end_second) = (Some(12), Some(13), Some(14));
+            *end_offset_minutes = Some(540);
+            *end_open = true;
+        }
+
+        let mut event = event("e", "l", 1900);
+        if let Item::Event {
+            time_month,
+            time_day,
+            time_hour,
+            time_minute,
+            time_second,
+            time_offset_minutes,
+            ..
+        } = &mut event
+        {
+            (*time_month, *time_day) = (Some(5), Some(6));
+            (*time_hour, *time_minute, *time_second) = (Some(7), Some(8), Some(9));
+            *time_offset_minutes = Some(540);
+        }
+
+        let range = as_event_range(span.clone());
+        [span, event, range]
+    }
+
+    /// 取り込み側。年（と終端の月）だけを持ち、他の精度は持たない。
+    fn imported_side() -> [Item; 3] {
+        let mut span = span("s", "l");
+        if let Item::Span {
+            start,
+            end,
+            end_month,
+            ..
+        } = &mut span
+        {
+            (*start, *end, *end_month) = (1868, 1912, Some(10));
+        }
+        let range = as_event_range(span.clone());
+        [span, event("e", "l", 1868), range]
+    }
+
+    /// span の JSON 表現の種別タグだけを差し替えて event_range を作る。
+    fn as_event_range(span: Item) -> Item {
+        let mut value = serde_json::to_value(span).expect("serialize span");
+        value["type"] = "event_range".into();
+        serde_json::from_value(value).expect("deserialize event_range")
+    }
+
+    /// #1305: time の戦略は年だけでなく時点全体（月日時分秒・オフセット・`now`）に効く。
+    /// 時刻以外は両側で同じ値なので、結果は選んだ側と完全に一致する。
+    #[test]
+    fn time_strategy_picks_the_whole_time_point_from_one_side() {
+        use ast::FieldStrategy::{Manual, Merge, Wikidata};
+
+        let json = |item: &Item| serde_json::to_value(item).expect("serialize item");
+        for strategy in [Manual, Wikidata, Merge] {
+            for (manual, imported) in manual_side().into_iter().zip(imported_side()) {
+                let config = ast::FieldPriorityConfig {
+                    time: strategy,
+                    ..Default::default()
+                };
+                let expected = match strategy {
+                    Manual => json(&manual),
+                    Wikidata | Merge => json(&imported),
+                };
+                let merged = merge_items_by_field_priority(manual, imported, &config)
+                    .expect("same-type merge must succeed");
+                assert_eq!(json(&merged), expected, "strategy {strategy:?}");
+            }
         }
     }
 
