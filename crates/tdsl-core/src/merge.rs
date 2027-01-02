@@ -293,11 +293,22 @@ fn arrange_lanes(
 
     // Strictly increasing, because renderers break `order` ties by lane ID.
     let mut previous: Option<i64> = None;
+    let mut overflowed = false;
     for lane in &mut arranged {
         if let Some(p) = previous {
-            lane.order = lane.order.max(p.saturating_add(1));
+            let Some(next) = p.checked_add(1) else {
+                overflowed = true;
+                break;
+            };
+            lane.order = lane.order.max(next);
         }
         previous = Some(lane.order);
+    }
+    // No `order` is left above `i64::MAX`, so number every lane again.
+    if overflowed {
+        for (order, lane) in (0..).zip(arranged.iter_mut()) {
+            lane.order = order;
+        }
     }
     arranged
 }
@@ -627,6 +638,22 @@ mod tests {
                 "lane order across files would split group 'G'; arranged lanes file by file and renumbered `order`"
             ]
         );
+    }
+
+    #[test]
+    fn merge_renumbers_all_lanes_when_raising_order_would_overflow() {
+        let max = i64::MAX;
+        let (merged, warnings) = merge_irs(vec![
+            file(vec![
+                grouped("a", Some("G"), max - 1),
+                grouped("c", Some("G"), max),
+            ]),
+            file(vec![grouped("b", None, max)]),
+        ]);
+
+        assert_eq!(lane_orders(&merged), [("a", 0), ("c", 1), ("b", 2)]);
+        assert!(split_groups(&merged.lanes).is_empty());
+        assert_eq!(warnings.len(), 1);
     }
 
     #[test]
