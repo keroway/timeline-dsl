@@ -114,6 +114,12 @@ pub(crate) fn load_ir(
         }
     }
 
+    // 取得に失敗しても原因が分かるように、lowering の前に出す（#1299）。
+    for d in tdsl_core::validate::validate_import_source_names(&file) {
+        let (line, _col) = tdsl_parser::byte_offset_to_line_col(&source, d.span.start);
+        eprintln!("Warning [{}] line {line}: {}", d.code, d.message);
+    }
+
     let ir = if offline {
         tdsl_core::lower::lower_static_with_diagnostics(&file, None)
     } else {

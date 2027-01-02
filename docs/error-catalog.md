@@ -801,6 +801,21 @@ timeline "T" { title "T"; unit year; range -500..2030; }
 
 ---
 
+### W214: 未対応の import 提供元名
+
+**メッセージ**: `unknown import source name: {name} (only 'wikidata' is supported; it is fetched from Wikidata anyway)`
+
+**原因**: `import` の直後の提供元名が `wikidata` ではありません。対応する提供元は Wikidata だけで、別の名前を書いても Wikidata から取得します。`wikidta` のような綴り誤りが主な原因です。
+
+**修正方法**: 提供元名を `wikidata` にしてください。別名を付けたい場合は `as` を使います。
+
+```tdsl
+// 正しい
+import wikidata as wd { entity Q7209 as han; }
+```
+
+---
+
 ## Wikidataエラー（tdsl-wikidata）
 
 Wikidata APIとの通信・データ解析で発生するエラーです。

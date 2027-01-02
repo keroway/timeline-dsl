@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **`import` の提供元名を綴り誤っても（`wikidta` など）何も知らされないのを修正**: `check` / `build` / `render` / LSP / WASM の `check_source` が、`wikidata` 以外の名前に警告 W214 を出す。取得の動作と IR は変わらない。**挙動変更**: `check --deny-warnings` は該当するファイルで失敗する（#1299）
 - **`merge` と複数入力の `build` で、`order` が上限値の付近にあると振り直しても `group` が分断されるのを修正**: 上限を超える場合は、全 lane の `order` を並び順に 0 からの連番へ振り直す（#1296）
 - **`merge` と複数入力の `build` で、`order` が同じ lane の並びが描画順と異なり、IR 上で `group` が分かれていたのを修正**: 同じ `order` の lane は lane ID の順に並べる。**挙動変更**: 同じ `order` の lane は、IR の `lanes` の並びがファイルの指定順と異なることがある（#1295）
 - **`merge` と複数入力の `build` が、後のファイルの異なる `unit` を無警告で捨てるのを修正**: 採用した値と捨てた値を警告に出す。出力する IR は変わらない（#1291）

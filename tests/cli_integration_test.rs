@@ -858,6 +858,38 @@ fn omitted_range_is_reported_by_check_and_build() {
     let _ = std::fs::remove_file(&path);
 }
 
+/// #1299: an import source name other than `wikidata` is reported by `check` and `build`.
+#[test]
+fn unknown_import_source_name_is_reported_by_check_and_build() {
+    for (source_name, warned) in [("wikidta", true), ("wikidata", false)] {
+        let path = unique_temp(&format!("import_source_{source_name}.tdsl"));
+        std::fs::write(
+            &path,
+            format!(
+                "timeline \"a\" {{ unit year; range 0..2000; }}\n\
+                 import {source_name} as bar {{ entity Q2 as z; }}\n"
+            ),
+        )
+        .expect("write fixture");
+        for args in [&["check"][..], &["build", "--offline"][..]] {
+            let out = tdsl_bin()
+                .args(args)
+                .arg(&path)
+                .output()
+                .expect("failed to run tdsl");
+            let stderr = String::from_utf8_lossy(&out.stderr);
+            assert!(out.status.success(), "{args:?}: {stderr}");
+            assert_eq!(
+                stderr.contains("Warning [W214] line 2: unknown import source name: wikidta"),
+                warned,
+                "{args:?}: {stderr}"
+            );
+            assert_eq!(stderr.contains("W214"), warned, "{args:?}: {stderr}");
+        }
+        let _ = std::fs::remove_file(&path);
+    }
+}
+
 /// `tdsl check` on a syntactically invalid file exits non-zero.
 #[test]
 fn check_invalid_syntax_exits_nonzero() {
