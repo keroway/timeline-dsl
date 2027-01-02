@@ -256,7 +256,7 @@ tdsl ast examples/china_with_import.tdsl | less
 
 ## `fetch`
 
-Wikidata エンティティ（QID 指定）を取得し、ラベル、年表向けの主なプロパティ（P569 / P570 / P571 / P576 / P580 / P582）、statement の総数を表示します。`import` ブロックを書く前に、対象エンティティのデータ確認に使います。エンティティの説明文は表示しません（説明文は [`search`](#search) で確認できます）。
+Wikidata エンティティ（QID 指定）を取得し、ラベル、年表向けの主なプロパティ（P569 / P570 / P571 / P576 / P580 / P582 / P585）、statement の総数を表示します。`import` ブロックを書く前に、対象エンティティのデータ確認に使います。エンティティの説明文は表示しません（説明文は [`search`](#search) で確認できます）。
 
 ```
 tdsl fetch [OPTIONS] <QID>

@@ -23,27 +23,9 @@ pub(crate) fn cmd_fetch(
             println!("  label@{lang_code}: {}", lv.value);
         }
 
-        let props = [
-            ("P569", "date of birth"),
-            ("P570", "date of death"),
-            ("P571", "inception"),
-            ("P576", "dissolved"),
-            ("P580", "start time"),
-            ("P582", "end time"),
-        ];
         println!("Claims:");
-        for (pid, desc) in &props {
-            if let Some(dv) = entity.claim(pid) {
-                match dv {
-                    tdsl_wikidata::entity::DataValue::Time { value } => {
-                        match tdsl_wikidata::entity::time_value_to_year(value) {
-                            Ok(year) => println!("  {pid} ({desc}): {year}"),
-                            Err(_) => println!("  {pid} ({desc}): {}", value.time),
-                        }
-                    }
-                    other => println!("  {pid} ({desc}): {other:?}"),
-                }
-            }
+        for line in fetch_claim_lines(&entity) {
+            println!("{line}");
         }
 
         let total: usize = entity.claims.values().map(|v| v.len()).sum();
@@ -54,6 +36,34 @@ pub(crate) fn cmd_fetch(
 
         Ok(())
     })
+}
+
+/// `fetch` と `inspect` が表示する時間系プロパティ。
+const TIMELINE_PROPS: [(&str, &str); 7] = [
+    ("P569", "date of birth"),
+    ("P570", "date of death"),
+    ("P571", "inception"),
+    ("P576", "dissolved"),
+    ("P580", "start time"),
+    ("P582", "end time"),
+    ("P585", "point in time"),
+];
+
+/// `fetch` の Claims 欄の表示行を組み立てる。
+fn fetch_claim_lines(entity: &WikidataEntity) -> Vec<String> {
+    TIMELINE_PROPS
+        .iter()
+        .filter_map(|(pid, desc)| {
+            let value = match entity.claim(pid)? {
+                DataValue::Time { value } => match time_value_to_year(value) {
+                    Ok(year) => year.to_string(),
+                    Err(_) => value.time.clone(),
+                },
+                other => format!("{other:?}"),
+            };
+            Some(format!("  {pid} ({desc}): {value}"))
+        })
+        .collect()
 }
 
 /// Wikidata エンティティをキーワード検索する。
@@ -249,16 +259,6 @@ struct MapSuggestion {
 }
 
 pub(crate) fn build_inspect_report(entity: &WikidataEntity, langs: &[String]) -> InspectReport {
-    const TIMELINE_PROPS: [(&str, &str); 7] = [
-        ("P569", "date of birth"),
-        ("P570", "date of death"),
-        ("P571", "inception"),
-        ("P576", "dissolved"),
-        ("P580", "start time"),
-        ("P582", "end time"),
-        ("P585", "point in time"),
-    ];
-
     let mut labels = Vec::new();
     for lang in langs {
         if let Some(lv) = entity.labels.get(lang) {
@@ -471,6 +471,30 @@ mod tests {
         assert!(
             err.contains("must not be empty"),
             "unexpected error message: {err}"
+        );
+    }
+
+    #[test]
+    fn fetch_claim_lines_include_point_in_time_only_entity() {
+        let entity: WikidataEntity = serde_json::from_value(serde_json::json!({
+            "id": "Q1",
+            "claims": { "P585": [{
+                "mainsnak": {
+                    "snaktype": "value",
+                    "property": "P585",
+                    "datavalue": {
+                        "type": "time",
+                        "value": { "time": "+1600-10-21T00:00:00Z", "precision": 11 }
+                    }
+                },
+                "rank": "normal"
+            }] }
+        }))
+        .expect("valid entity JSON");
+
+        assert_eq!(
+            fetch_claim_lines(&entity),
+            vec!["  P585 (point in time): 1600".to_string()]
         );
     }
 

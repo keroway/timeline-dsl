@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **`tdsl fetch` の Claims 欄に P585 (point in time) が表示されないのを修正**: 時刻を P585 だけで持つ戦いや出来事でも時刻を確認できる（#1317）
 - **WASM の `check_source`（WebUI の診断）が `map` / `apply` の参照エラーを出さないのを修正**: CLI の `check` と同じく E108 / E116 / E117 / E118 を `line` / `col` 付きの error にし、`apply` にも Wikidata を取得しない旨の info を出す。**挙動変更**: WebUI は error があるとプレビューを更新しないため、これまで表示できていたファイルが更新されなくなる場合がある（#1316）
 - **`tdsl render` で時間軸が短すぎて項目が重なっても、警告なしで成功するのを修正**: 軸が 50px 未満なら、軸の長さと `--scale` の指定を案内する警告を stderr に出す。出力内容と終了コードは変わらない（#1312）
 - **`range` の月日・時刻が時間軸の両端に反映されず、30 時間の `range` でも軸が 1 年分になるのを修正**: 月以下の精度の端は、その値を軸の端にする。年精度の端の出力は変わらない。**挙動変更**: 月日を持つ `range` の年表は軸が短くなるため、同じ `--scale` では出力が小さくなる。読める大きさにするには `--scale` を大きくする（#1311）
