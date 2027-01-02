@@ -1893,6 +1893,84 @@ async fn query_result_matching_an_entity_of_the_same_qid_is_allowed() {
     );
 }
 
+/// #1305: DSL の `policy field_priority` で指定した `time` が lowering まで届き、
+/// 時点と `end_open` を片方の出典からまとめて取る。
+#[tokio::test]
+async fn field_priority_time_selects_whole_points_through_lowering() {
+    let mut entity = make_entity("Q1", "対象", 1868, 1912);
+    for statement in entity.claims.values_mut().flatten() {
+        if let Some(DataValue::Time { value }) = &mut statement.mainsnak.datavalue {
+            value.time = value.time.replace("-01-01T", "-10-23T");
+            value.precision = 11;
+        }
+    }
+    let client = MockWikidataClient {
+        entities: HashMap::from([("Q1".to_string(), entity)]),
+        query_results: vec![],
+    };
+    let source = |strategy: &str| {
+        format!(
+            r#"
+            timeline "T" {{ unit year; range 1800..2100; }}
+            lane "L" as l {{ kind custom; order 1; }}
+            span l 1900..now "手書き" {{ id "span:q1:1868"; }};
+            event l 1900-05-05 "手書き" {{ id "event:q1:1868"; }};
+            event_range l 1900-05-05..2000-06-06 "手書き" {{ id "event_range:q1:1868"; }};
+            import wikidata as wd {{
+                policy field_priority {{ time: {strategy}; }}
+                entity Q1 as d;
+            }}
+            map wd.d to span {{
+                lane l;
+                start claim(P571).day;
+                end claim(P576).day;
+                label label@ja;
+            }}
+            map wd.d to event {{ lane l; time claim(P571).day; label label@ja; }}
+            map wd.d to event_range {{
+                lane l;
+                start claim(P571).day;
+                end claim(P576).day;
+                label label@ja;
+            }}
+        "#
+        )
+    };
+    let times = |ir: &crate::ir::TimelineIr| -> Vec<serde_json::Value> {
+        ir.items
+            .iter()
+            .map(|item| {
+                let mut value = serde_json::to_value(item).unwrap();
+                value.as_object_mut().unwrap().retain(|key, _| {
+                    key.starts_with("start") || key.starts_with("end") || key.starts_with("time")
+                });
+                value
+            })
+            .collect()
+    };
+
+    let imported_range = serde_json::json!({
+        "start": 1868, "start_month": 10, "start_day": 23,
+        "end": 1912, "end_month": 10, "end_day": 23,
+    });
+    let imported = vec![
+        imported_range.clone(),
+        serde_json::json!({ "time": 1868, "time_month": 10, "time_day": 23 }),
+        imported_range,
+    ];
+
+    for strategy in ["manual", "wikidata", "merge"] {
+        let file = tdsl_parser::parse(&source(strategy)).unwrap();
+        let ir = lower::lower_with_wikidata(&file, &client).await.unwrap();
+        let expected = match strategy {
+            // 手書きだけを lowering した結果と一致する。
+            "manual" => times(&lower::lower_static(&file).unwrap()),
+            _ => imported.clone(),
+        };
+        assert_eq!(times(&ir), expected, "strategy {strategy}");
+    }
+}
+
 /// 参照名は import ブロックごとに独立している。
 #[tokio::test]
 async fn same_reference_name_in_different_imports_is_allowed() {
