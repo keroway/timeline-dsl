@@ -10,7 +10,8 @@ pub type MergeWarnings = Vec<String>;
 /// Merge multiple `TimelineIr` values into one.
 ///
 /// Strategy:
-/// - `meta`: first IR wins; `range` expands to cover all files.
+/// - `meta`: first IR wins; `range` expands to cover all files. A later file with
+///   a different `unit` emits a warning.
 /// - `meta.color_map`: union by key, first occurrence wins; a different color for
 ///   the same key emits a warning.
 /// - `lanes`: lanes with the same ID and label are unified (first wins); the same
@@ -84,6 +85,14 @@ pub fn merge_irs(irs: Vec<TimelineIr>) -> (TimelineIr, MergeWarnings) {
         }
         if end_from_other {
             apply_range_end(&mut meta, other_end_parts);
+        }
+
+        // `unit` drives the rendered ticks, so a discarded one must be reported (#1291).
+        if other.meta.unit != meta.unit {
+            warnings.push(format!(
+                "unit already defined as '{}'; discarding '{}' from merged file",
+                meta.unit, other.meta.unit
+            ));
         }
 
         // Merge color_map (first occurrence per key wins).
@@ -779,6 +788,24 @@ mod tests {
         let (merged, warnings) = merge_irs(vec![ir1, ir2]);
         assert!(warnings.is_empty());
         assert_eq!(merged.meta.color_map.len(), 2);
+    }
+
+    #[test]
+    fn merge_conflicting_unit_emits_warning() {
+        let file_with_unit = |unit: &str| {
+            let mut ir = file(vec![]);
+            ir.meta.unit = unit.to_string();
+            ir
+        };
+        let (merged, warnings) = merge_irs(vec![file_with_unit("year"), file_with_unit("second")]);
+        assert_eq!(merged.meta.unit, "year"); // first wins
+        assert_eq!(
+            warnings,
+            ["unit already defined as 'year'; discarding 'second' from merged file"]
+        );
+
+        let (_, warnings) = merge_irs(vec![file_with_unit("second"), file_with_unit("second")]);
+        assert!(warnings.is_empty());
     }
 
     #[test]
