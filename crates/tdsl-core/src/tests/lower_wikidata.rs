@@ -1992,6 +1992,75 @@ async fn same_reference_name_in_different_imports_is_allowed() {
     lower::lower_with_wikidata(&file, &client).await.unwrap();
 }
 
+/// #1307: 年より粗い精度の値を採用したら警告し、項目は生成する。
+/// 通常の claim・expand の qualifier・`??` で選ばれた後続候補を確かめる。
+#[tokio::test]
+async fn coarse_wikidata_precision_is_warned() {
+    for (precision, name) in [
+        (6, Some("millennium or coarser")),
+        (7, Some("century")),
+        (8, Some("decade")),
+        (9, None),
+        (11, None),
+    ] {
+        let snak = |property: &str| Snak {
+            snaktype: "value".to_string(),
+            property: property.to_string(),
+            datavalue: Some(DataValue::Time {
+                value: TimeValue {
+                    time: "+1900-01-01T00:00:00Z".to_string(),
+                    precision,
+                    calendarmodel: String::new(),
+                },
+            }),
+        };
+        let mut entity = make_entity("Q1", "x", 1868, 1869);
+        entity.claims.insert(
+            "P39".to_string(),
+            vec![Statement {
+                mainsnak: snak("P39"),
+                rank: "normal".to_string(),
+                qualifiers: HashMap::from([("P580".to_string(), vec![snak("P580")])]),
+            }],
+        );
+        let client = MockWikidataClient {
+            entities: HashMap::from([("Q1".to_string(), entity)]),
+            query_results: vec![],
+        };
+        let src = r#"
+            timeline "T" { unit year; range 1800..2000; }
+            lane "L" as l { kind custom; order 1; }
+            import wikidata as wd { entity Q1 as x; }
+            map wd.x to event { lane l; time claim(P999).year ?? claim(P39).year; label label@ja; }
+            map wd.x to span {
+                lane l;
+                expand claim(P39);
+                start claim(P39).qualifier(P580).year;
+                end 1950;
+                label label@ja;
+            }
+        "#;
+
+        let file = tdsl_parser::parse(src).unwrap();
+        let (ir, warnings) = lower::lower_with_wikidata_and_diagnostics(&file, &client, None)
+            .await
+            .unwrap();
+
+        assert_eq!(ir.items.len(), 2, "precision {precision}");
+        let expected = name.map_or_else(Vec::new, |name| {
+            vec![
+                format!(
+                    "Mapped entity Q1 `time`: P39 has only {name} precision; the imported year is approximate"
+                ),
+                format!(
+                    "Mapped entity Q1 (P39#0) `start`: P39 qualifier P580 has only {name} precision; the imported year is approximate"
+                ),
+            ]
+        });
+        assert_eq!(warnings, expected, "precision {precision}");
+    }
+}
+
 /// #1306: accessor は指定精度で切り詰め、元データのより細かい値を IR に入れない。
 #[tokio::test]
 async fn claim_accessor_truncates_to_requested_precision() {

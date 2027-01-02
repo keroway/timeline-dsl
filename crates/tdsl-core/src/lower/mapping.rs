@@ -193,9 +193,9 @@ impl LoweringContext {
         policy: ast::ReimportPolicy,
     ) {
         let mut lane_ref = String::new();
-        let mut start: Option<TimePoint> = None;
-        let mut end: Option<TimePoint> = None;
-        let mut time: Option<TimePoint> = None;
+        let mut start: Option<ResolvedTime> = None;
+        let mut end: Option<ResolvedTime> = None;
+        let mut time: Option<ResolvedTime> = None;
         let mut label: Option<String> = None;
         let mut tags = Vec::new();
 
@@ -286,7 +286,9 @@ impl LoweringContext {
 
         match map.target_type {
             MapTargetType::Span => {
-                if let (Some(s), Some(e)) = (start, end) {
+                if let (Some((s, s_claim)), Some((e, e_claim))) = (start, end) {
+                    self.warn_coarse_precision(&target_desc, "start", &s, s_claim);
+                    self.warn_coarse_precision(&target_desc, "end", &e, e_claim);
                     let id = make_id("span", s.year);
                     let (s_month, s_day, s_hour, s_minute, s_second) = time_parts(&s);
                     let (e_month, e_day, e_hour, e_minute, e_second) = time_parts(&e);
@@ -326,7 +328,8 @@ impl LoweringContext {
                 }
             }
             MapTargetType::Event => {
-                if let Some(t) = time {
+                if let Some((t, t_claim)) = time {
+                    self.warn_coarse_precision(&target_desc, "time", &t, t_claim);
                     let id = make_id("event", t.year);
                     let (t_month, t_day, t_hour, t_minute, t_second) = time_parts(&t);
                     let item = Item::Event {
@@ -357,7 +360,9 @@ impl LoweringContext {
                 }
             }
             MapTargetType::EventRange => {
-                if let (Some(s), Some(e)) = (start, end) {
+                if let (Some((s, s_claim)), Some((e, e_claim))) = (start, end) {
+                    self.warn_coarse_precision(&target_desc, "start", &s, s_claim);
+                    self.warn_coarse_precision(&target_desc, "end", &e, e_claim);
                     let id = make_id("event_range", s.year);
                     let (s_month, s_day, s_hour, s_minute, s_second) = time_parts(&s);
                     let (e_month, e_day, e_hour, e_minute, e_second) = time_parts(&e);
@@ -398,9 +403,39 @@ impl LoweringContext {
             }
         }
     }
+
+    /// 年より粗い精度の値を項目に採用したら警告する（#1307）。年はそのまま使うので、
+    /// 警告が無いと概数を確定年と取り違える。
+    fn warn_coarse_precision(
+        &mut self,
+        target_desc: &str,
+        field: &str,
+        time: &TimePoint,
+        claim: Option<&ast::ClaimExpr>,
+    ) {
+        // リテラルのフォールバックは利用者が書いた年なので対象外。
+        let Some(claim) = claim else { return };
+        let precision_name = match time.precision {
+            9.. => return,
+            8 => "decade",
+            7 => "century",
+            _ => "millennium or coarser",
+        };
+        let property = match &claim.qualifier {
+            Some(qualifier) => format!("{} qualifier {qualifier}", claim.claim.property),
+            None => claim.claim.property.clone(),
+        };
+        self.warnings.push(format!(
+            "Mapped entity {target_desc} `{field}`: {property} has only {precision_name} precision; the imported year is approximate"
+        ));
+    }
 }
 
 // ─── Expression Evaluation ──────────────────────────────────
+
+/// 解決した時点と、それを採用した claim 式。リテラルのフォールバックなら `None`。
+#[cfg(feature = "wikidata")]
+type ResolvedTime<'a> = (TimePoint, Option<&'a ast::ClaimExpr>);
 
 /// Evaluate a map expression with `??` fallback.
 /// Supports claim chains (`claim(P580).year ?? claim(P571).year`) and literal fallbacks
@@ -409,20 +444,20 @@ impl LoweringContext {
 /// `ctx_stmt` — when `Some`, provides the Statement context for an `expand` loop iteration.
 /// This allows `claim(P39).qualifier(P580).year` to resolve against the iterated statement.
 #[cfg(feature = "wikidata")]
-pub(crate) fn eval_map_expr(
-    expr: &ast::MapExpr,
+pub(crate) fn eval_map_expr<'a>(
+    expr: &'a ast::MapExpr,
     entity: &WikidataEntity,
     ctx_stmt: Option<&tdsl_wikidata::entity::Statement>,
-) -> Option<TimePoint> {
+) -> Option<ResolvedTime<'a>> {
     for fb in &expr.fallbacks {
         match fb {
             ast::MapFallback::Claim(ce) => {
                 if let Some(tp) = eval_claim_expr(ce, entity, ctx_stmt) {
-                    return Some(tp);
+                    return Some((tp, Some(ce)));
                 }
             }
             ast::MapFallback::Literal(n) => {
-                return Some(TimePoint {
+                let tp = TimePoint {
                     year: *n,
                     month: None,
                     day: None,
@@ -430,7 +465,8 @@ pub(crate) fn eval_map_expr(
                     minute: None,
                     second: None,
                     precision: 9,
-                });
+                };
+                return Some((tp, None));
             }
         }
     }

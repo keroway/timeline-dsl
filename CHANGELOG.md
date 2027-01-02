@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Wikidata の十年紀・世紀・千年紀精度の時刻が、警告なしで確定した年として取り込まれるのを修正**: 項目は従来どおり生成し、QID・プロパティ・精度を示す警告を出す（#1307）
 - **Wikidata の `claim(...).month` / `.day` / `.hour` / `.minute` が、指定より細かい日時まで取り込むのを修正**: 指定した精度で切り詰める。**挙動変更**: 元データがより細かい場合、IR の値と描画位置が変わる（#1306）
 - **`policy field_priority` の `time` が年にしか効かず、月日や `now` が別の出典から混ざるのを修正**: 年から UTC オフセットまでと終端の `now` を、指定した側からまとめて取る。手書き項目と ID が衝突するファイルの出力が変わる場合がある（#1305）
 - **`map` / `template` / `apply` の未定義 lane が `check` を通るのを修正**: `check` と LSP は E108 のエラーを出し、`build --offline` は警告を出す。`apply` で上書きされる `template` の lane は対象外。これまで `check` が成功していたファイルが失敗する場合がある（#1301）
