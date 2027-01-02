@@ -59,6 +59,17 @@ pub(crate) fn cmd_build(
         for w in &warnings {
             eprintln!("Warning: {w}");
         }
+        // 各入力は単独では lowering を通るので、`range` のオフセット有無の混在は
+        // 統合で初めて生じる。その IR は `check` に通らないため出力しない（#1290）。
+        if let Some(d) = tdsl_core::validate::validate_with_spans(&merged)
+            .into_iter()
+            .find(|d| d.code == "W209")
+        {
+            return Err(format!(
+                "Cannot merge: {} [{}]. Write `range` with or without a UTC offset consistently across all input files",
+                d.message, d.code
+            ));
+        }
         merged
     };
 

@@ -2399,3 +2399,31 @@ fn render_accepts_zero_left_gutter_and_top_margin() {
         String::from_utf8_lossy(&out.stderr)
     );
 }
+
+/// #1290: 統合後の `range` にオフセット有無が混在する IR は `check` に通らないため、
+/// `merge` と複数入力の `build` は出力せずに失敗する。
+#[test]
+fn merge_rejects_range_mixing_offset_and_naive_times() {
+    let naive = repo_path("examples/china_dynasties.tdsl");
+    let offset = repo_path("examples/iss_docking_second_precision.tdsl");
+
+    for command in ["merge", "build"] {
+        for inputs in [[&naive, &offset], [&offset, &naive]] {
+            let output = unique_temp("mixed_offset.json");
+            let out = tdsl_bin()
+                .arg(command)
+                .args(inputs)
+                .arg("--output")
+                .arg(&output)
+                .output()
+                .expect("failed to run tdsl");
+            let stderr = String::from_utf8_lossy(&out.stderr);
+
+            assert!(!out.status.success(), "{command} must fail: {stderr}");
+            assert!(stderr.contains("[W209]"), "stderr: {stderr}");
+            assert!(stderr.contains("UTC offset"), "stderr: {stderr}");
+            assert!(!stderr.contains("TimeParts"), "stderr: {stderr}");
+            assert!(!output.exists(), "{command} must not write output");
+        }
+    }
+}

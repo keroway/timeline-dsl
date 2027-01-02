@@ -91,7 +91,7 @@ pub(crate) fn compare_ir_time(a: TimeParts, b: TimeParts) -> Option<std::cmp::Or
 }
 
 /// 分解された時刻を人間可読な文字列にする。
-fn format_time(t: TimeParts) -> String {
+pub(crate) fn format_time(t: TimeParts) -> String {
     let (year, month, day, hour, minute, second, offset_minutes) = (
         t.year,
         t.month,
