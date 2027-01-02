@@ -197,7 +197,8 @@ def main() -> int:
             # 前置きは「例に足りないものだけ」を補う。重複して宣言すると
             # 「Multiple timeline blocks found」「Duplicate lane alias」になる。
             has_timeline = re.search(r"^\s*timeline\b", src, re.M) is not None
-            has_lane = re.search(r"^\s*lane\b", src, re.M) is not None
+            # 宣言は `lane "ラベル"`。map / template / apply 内の `lane <id>;` は参照であり数えない（#1301）。
+            has_lane = re.search(r'^\s*lane\s+"', src, re.M) is not None
             parts = []
             if not has_timeline:
                 parts.append(_TIMELINE)

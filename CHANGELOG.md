@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **`map` / `template` / `apply` の未定義 lane が `check` を通るのを修正**: `check` と LSP は E108 のエラーを出し、`build --offline` は警告を出す。`apply` で上書きされる `template` の lane は対象外。これまで `check` が成功していたファイルが失敗する場合がある（#1301）
 - **`color_map` に非対応の色（5 桁の hex や `rgb()` など）を書いても何も知らされないのを修正**: `check` / LSP / WASM の `check_source` が警告 W215 を、`lint` が `unsupported_color` を出す。描画と IR は変わらない（#1300）
 - **`import` の提供元名を綴り誤っても（`wikidta` など）何も知らされないのを修正**: `check` / `build` / `render` / LSP / WASM の `check_source` が、`wikidata` 以外の名前に警告 W214 を出す。取得の動作と IR は変わらない（#1299）
 - **`merge` と複数入力の `build` で、`order` が上限値の付近にあると振り直しても `group` が分断されるのを修正**: 上限を超える場合は、全 lane の `order` を並び順に 0 からの連番へ振り直す（#1296）

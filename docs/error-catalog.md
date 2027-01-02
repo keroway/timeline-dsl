@@ -401,11 +401,13 @@ map wd.emperors { ... }
 
 ---
 
-### E108: mapが参照するlaneが未定義
+### E108: map / applyが参照するlaneが未定義
 
-**メッセージ**: `Map references unknown lane: {id}`
+**メッセージ**: `Map references unknown lane: {id}` / `Apply references unknown lane: {id}`（`apply` は `tdsl check` などの静的検出の場合）
 
-**原因**: `map` ブロックの `lane` フィールドに指定したlane IDが定義されていません。
+**原因**: `map` ブロックの `lane`、または `apply` の実効 lane（`apply` 側で指定があればそれ、無ければ `template` の `lane`）に指定したlane IDが定義されていません。`apply` で上書きされる `template` の `lane` は指摘しません。
+
+**検出タイミング**: `tdsl check` と LSP では Wikidata を取得せずに AST だけで検出します。`tdsl build --offline` では警告として出力します。
 
 **修正方法**: E101と同様にlane宣言を追加するか、正しいlane IDを指定してください。
 
