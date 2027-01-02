@@ -814,6 +814,21 @@ import wikidata as wd { entity Q7209 as han; }
 
 ---
 
+### W215: 非対応の color_map の色
+
+**メッセージ**: `color_map key '{key}' has an unsupported color '{color}'; it is ignored when rendering (use #RGB, #RGBA, #RRGGBB, #RRGGBBAA or a simple color keyword)`
+
+**原因**: `color_map` の値が、hex 色（3・4・6・8 桁）でも単純な CSS 色キーワードでもありません。桁数の打ち間違いや `rgb()` などの関数形式が該当します。描画ではその色を使いません。`tdsl lint` では同じ内容を `unsupported_color` として報告します。
+
+**修正方法**: 対応する形式で指定してください。
+
+```tdsl
+// 正しい
+timeline "T" { unit year; range 0..2000; color_map { war: "#cc0000"; } }
+```
+
+---
+
 ## Wikidataエラー（tdsl-wikidata）
 
 Wikidata APIとの通信・データ解析で発生するエラーです。
