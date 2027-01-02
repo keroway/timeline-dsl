@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **`merge` と複数入力の `build` で、`order` が同じ lane の並びが描画順と異なり、IR 上で `group` が分かれていたのを修正**: 同じ `order` の lane は lane ID の順に並べる。**挙動変更**: 同じ `order` の lane は、IR の `lanes` の並びがファイルの指定順と異なることがある（#1295）
 - **`merge` と複数入力の `build` が、後のファイルの異なる `unit` を無警告で捨てるのを修正**: 採用した値と捨てた値を警告に出す。出力する IR は変わらない（#1291）
 - **`range` の片端だけに UTC オフセットがあると、E113 に加えて「No timeline block found」も出るのを修正**: エラーは E113 の 1 件だけになる（#1289）
 - **`merge` と複数入力の `build` が、`range` の片端だけに UTC オフセットがある IR を終了コード 0 で出力するのを修正**: その IR は `check` に通らないため、エラー終了して何も出力しない。**挙動変更**: オフセットの有無が違うファイルの組み合わせは、統合後の両端が揃わないと失敗する。統合時の警告の時刻は、Rust の Debug 表記ではなく `2024-03-04T12:00:00Z` の形式で表示する（#1290）
