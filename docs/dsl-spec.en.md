@@ -566,6 +566,10 @@ tdsl render input.tdsl --output timeline.html [--format html|svg|pdf|png] [--int
 - **Static legend** (`--show-legend`, #544): Renders a legend panel listing each lane's palette color and any `color_map` tag color overrides, independent of `--interactive`. Defaults to `false` (no legend), leaving existing output unchanged.
 - **Layout**:
   - Horizontal axis: time (uses `timeline.range`)
+  - Each axis edge (top and bottom in `vertical`) is the `range` endpoint itself when that endpoint has month or finer precision (same rule as item endpoints). A year-precision endpoint stays on the year boundary (#1311).
+    - Items wholly beyond an endpoint with month or finer precision are not drawn.
+    - When an item written in a UTC offset other than the one of `range` is inside the range in UTC but past an edge by wall-clock time, the axis widens to show that part.
+    - `--chart-pagination-range` splits on whole years, so each page has a year-precision axis.
   - Vertical axis: lanes stacked top-to-bottom in ascending `order`
   - Axis tick intervals are chosen automatically based on the range (10 / 20 / 50 / 100 years, etc.)
   - `--layout-style group-bands` draws background bands for contiguous lanes sharing the same `lane.group` (#543). This is a render-only option orthogonal to `Orientation`; it does not add IR/DSL fields.
