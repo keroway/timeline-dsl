@@ -58,6 +58,7 @@ A keyword followed by an identifier or value must be separated from it by whites
                  | "policy" <policy_name> ";"
                  | "policy" "field_priority" "{" { <field_strategy> } "}"
 <field_strategy> ::= ("label" | "time" | "tags") ":" ("manual" | "wikidata" | "merge") ";"
+(* The only supported <source_name> is wikidata. Any other name reports warning W214 and is still fetched from Wikidata. *)
 
 <map_block>    ::= "map" <import_ref> "to" <mapping_target>
                    "{" { <mapping_rule> } "}"

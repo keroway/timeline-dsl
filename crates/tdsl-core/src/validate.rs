@@ -235,6 +235,30 @@ pub fn validate_omitted_range(file: &ast::File) -> Option<ReferenceDiagnostic> {
     })
 }
 
+/// `import` の提供元名が `wikidata` でないことを報告する。
+///
+/// lowering Pass 3 は提供元名で分岐せず常に Wikidata から取得するため、
+/// `wikidta` のような綴り誤りはここで知らせないと気付けない（#1299）。
+/// 取得の動作は変えないので、エラーではなく警告にする。
+pub fn validate_import_source_names(file: &ast::File) -> Vec<ReferenceDiagnostic> {
+    file.statements
+        .iter()
+        .filter_map(|stmt| match &stmt.node {
+            ast::Statement::Import(imp) if imp.source_type != "wikidata" => {
+                Some(ReferenceDiagnostic {
+                    code: "W214",
+                    message: format!(
+                        "unknown import source name: {} (only 'wikidata' is supported; it is fetched from Wikidata anyway)",
+                        imp.source_type
+                    ),
+                    span: stmt.span,
+                })
+            }
+            _ => None,
+        })
+        .collect()
+}
+
 /// 診断メッセージと、対応するアイテムのソース位置（あれば）を保持する構造体。
 ///
 /// LSP の診断（`publishDiagnostics`）や将来の構造化出力で使用する。

@@ -119,6 +119,15 @@ fn check_file(
             message: d.message,
         });
     }
+    for d in tdsl_core::validate::validate_import_source_names(&file) {
+        let (line, _col) = tdsl_parser::byte_offset_to_line_col(&source, d.span.start);
+        diagnostics.push(CheckDiagnostic {
+            code: d.code,
+            severity: "warning",
+            line: Some(line as usize),
+            message: d.message,
+        });
+    }
     for d in tdsl_core::validate::validate_with_spans(&ir) {
         diagnostics.push(CheckDiagnostic {
             code: d.code,

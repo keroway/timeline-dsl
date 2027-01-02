@@ -382,7 +382,7 @@ timeline "私の年表" {
 
 ```
 // 誤り（import のエイリアスが "emperors" なのに "emperor" を参照）
-import Q7209 as emperors { ... }
+import wikidata as wd { entity Q7209 as emperors; }
 map wd.emperor { ... }   // "emperor" は未定義
 
 // 正しい
@@ -507,32 +507,30 @@ event lane 1950 "手書きのイベント" { id "x1_manual"; };
 
 **メッセージ**: `Duplicate import alias: {alias} (use \`import <QID> as <alias>\` to give each import block a distinct alias)`
 
-**原因**: 同じエイリアスの `import` ブロックが 2 つ以上あります。`as` を省略した場合のエイリアスは **import 元の名前そのもの**（`import Q7209 { ... }` なら `Q7209`）なので、**同じ QID を 2 回 import** しても衝突します。
+**原因**: 同じエイリアスの `import` ブロックが 2 つ以上あります。`as` を省略した場合のエイリアスは **import の提供元名そのもの**（`import wikidata { ... }` なら `wikidata`）なので、`as` を省略した `import wikidata` ブロックを 2 つ書くと衝突します。
 
-**修正方法**: `import <QID> as <alias>` で各ブロックに別々のエイリアスを付けるか、同じ import 元をまとめて 1 ブロックにしてください。
+**修正方法**: `import wikidata as <alias>` で各ブロックに別々のエイリアスを付けるか、1 ブロックにまとめてください。
 
 ```tdsl
-// 誤り（同じ QID を 2 回。どちらも alias が "Q7209" になる）
-import Q7209 { entity Q7209 as han; }
-import Q7209 { entity Q7209 as han2; }
+// 誤り（どちらも alias が "wikidata" になる）
+import wikidata { entity Q7209 as han; }
+import wikidata { entity Q8686 as tang; }
 
 // 正しい（1 ブロックにまとめる）
-import Q7209 { entity Q7209 as han; entity Q7209 as han2; }
+import wikidata { entity Q7209 as han; entity Q8686 as tang; }
 ```
 
 ```tdsl
 // 誤り（明示した alias が重複）
-import Q7209 as wd { entity Q7209 as han; }
-import Q8686 as wd { entity Q8686 as tang; }
+import wikidata as wd { entity Q7209 as han; }
+import wikidata as wd { entity Q8686 as tang; }
 
 // 正しい
-import Q7209 as han_src { entity Q7209 as han; }
-import Q8686 as tang_src { entity Q8686 as tang; }
+import wikidata as han_src { entity Q7209 as han; }
+import wikidata as tang_src { entity Q8686 as tang; }
 ```
 
 **補足（v1.29.0 以降）**: 以前は 2 つ目の import ブロックが 1 つ目のエンティティ群を**黙って置換**していました。lane（E102）・template（E109）は同条件をエラーにしており、import だけが silent fallback になっていたのを揃えたものです。
-
-異なる import 元を `as` 省略で並べるのは正当で、引き続きエラーになりません（`import Q7209 {}` と `import Q8686 {}` は別エイリアス）。
 
 ---
 
@@ -764,7 +762,7 @@ entity ... produced no ...`）を照合するしかありません（#840）。
 // 正しい（この書き方自体に問題は無い。offline では item が生成されないだけ）
 timeline "T" { title "T"; unit year; range 0..3000; }
 lane "L" as l { kind custom; order 1; }
-import Q7209 as wd { entity Q7209 as han; }
+import wikidata as wd { entity Q7209 as han; }
 map wd.han to span { lane l; start claim(P571).year; end claim(P576).year; }
 ```
 
@@ -797,6 +795,21 @@ lane "123" as lane_123 { kind custom; order 1; }
 ```tdsl
 // 正しい（紀元前や 2001 年以降の項目も範囲に含める）
 timeline "T" { title "T"; unit year; range -500..2030; }
+```
+
+---
+
+### W214: 未対応の import 提供元名
+
+**メッセージ**: `unknown import source name: {name} (only 'wikidata' is supported; it is fetched from Wikidata anyway)`
+
+**原因**: `import` の直後の提供元名が `wikidata` ではありません。対応する提供元は Wikidata だけで、別の名前を書いても Wikidata から取得します。`wikidta` のような綴り誤りが主な原因です。
+
+**修正方法**: 提供元名を `wikidata` にしてください。別名を付けたい場合は `as` を使います。`as` を省略した import では提供元名が `map` / `apply` の参照名にもなるため、提供元名だけを直すと既存の参照が未解決（E116 / E117）になります。`import wikidata as wikidta` として参照名を保つか、参照も `wikidata` に変えてください。
+
+```tdsl
+// 正しい
+import wikidata as wd { entity Q7209 as han; }
 ```
 
 ---

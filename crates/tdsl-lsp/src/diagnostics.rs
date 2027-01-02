@@ -199,6 +199,18 @@ pub fn compute_diagnostics(source: &str) -> Vec<Diagnostic> {
                 }),
             );
 
+            diags.extend(
+                tdsl_core::validate::validate_import_source_names(&file)
+                    .into_iter()
+                    .map(|d| Diagnostic {
+                        range: span_to_range(&d.span, source),
+                        severity: Some(DiagnosticSeverity::WARNING),
+                        message: d.message,
+                        source: Some("tdsl".to_string()),
+                        ..Default::default()
+                    }),
+            );
+
             // 静的に判定できる map/apply の参照エラー（未宣言 import alias / template、
             // `alias.key` 形式違反）を error 診断として報告する。エンティティ解決
             // （要ネットワーク）には依存しない。

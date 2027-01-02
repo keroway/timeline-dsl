@@ -64,6 +64,7 @@ Timeline DSL（`.tdsl`）は年表データを宣言的に記述するための�
                  | "policy" <policy_name> ";"
                  | "policy" "field_priority" "{" { <field_strategy> } "}"
 <field_strategy> ::= ("label" | "time" | "tags") ":" ("manual" | "wikidata" | "merge") ";"
+(* <source_name> が対応する値は wikidata のみ。他の名前は警告 W214 が出たうえで Wikidata から取得する *)
 
 <map_block>    ::= "map" <import_ref> "to" <mapping_target>
                    "{" { <mapping_rule> } "}"

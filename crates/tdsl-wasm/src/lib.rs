@@ -1235,6 +1235,16 @@ pub fn check_source(source: &str) -> String {
         }
     }
 
+    for d in tdsl_core::validate::validate_import_source_names(&file) {
+        let (line, col) = tdsl_parser::byte_offset_to_line_col(source, d.span.start);
+        diagnostics.push(Diagnostic {
+            severity: Severity::Warning,
+            message: d.message,
+            line,
+            col,
+        });
+    }
+
     match lower_static_with_source(&file, Some(source)) {
         Ok(ir) => {
             // Lowering succeeded — collect validation warnings with their source spans.
