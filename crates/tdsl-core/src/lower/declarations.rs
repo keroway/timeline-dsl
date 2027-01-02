@@ -40,11 +40,11 @@ impl LoweringContext {
                         self.push_error(LoweringError::MultipleTimelines);
                         continue;
                     }
+                    // `continue` しない理由は下の calendar と同じ（#1289）。
                     if let Some(range) = &t.range
                         && let Err(err) = compare_time_values(&range.start, &range.end)
                     {
                         self.push_error(err);
-                        continue;
                     }
                     let color_map = t
                         .color_map
