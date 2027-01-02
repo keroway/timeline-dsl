@@ -495,12 +495,198 @@ pub(crate) fn single_table_page_height(row_count: usize) -> f64 {
     TABLE_ROW_HEIGHT * (row_count as f64 + 1.0) + TABLE_FOOTER_MARGIN
 }
 
+/// Both ends of the time axis (#1311).
+///
+/// `start` / `end` are the fractional years that map to the two edges of the
+/// axis. `year_min` / `year_max` are the whole years enclosing them, used to
+/// walk calendar positions.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct AxisBounds {
+    pub(crate) year_min: i64,
+    pub(crate) year_max: i64,
+    pub(crate) start: f64,
+    pub(crate) end: f64,
+    /// `timeline.range` gave this end a month or finer precision.
+    start_precise: bool,
+    end_precise: bool,
+    /// Edges of the declared range, before any widening for offsets. Items are
+    /// dropped against these, not against the widened axis.
+    range_start: f64,
+    range_end: f64,
+    /// The declared range in UTC seconds, when both ends carry an offset.
+    range_utc: Option<(i128, i128)>,
+    /// Wall-clock extent of items the axis was widened for.
+    widened: Option<(TimeTupleSec, TimeTupleSec)>,
+}
+
+impl AxisBounds {
+    fn whole_years(year_min: i64, year_max: i64) -> Self {
+        Self {
+            year_min,
+            year_max,
+            start: year_min as f64,
+            end: year_max as f64,
+            start_precise: false,
+            end_precise: false,
+            range_start: year_min as f64,
+            range_end: year_max as f64,
+            range_utc: None,
+            widened: None,
+        }
+    }
+
+    /// Bounds of the declared range. Endpoints with month or finer precision
+    /// follow the same rule as item endpoints (dsl-spec §1.4); year-precision
+    /// endpoints stay on the year boundary.
+    fn from_range(meta: &tdsl_core::ir::Meta) -> Self {
+        let (first, last) = meta.range;
+        // 同一年内のレンジは一年幅を確保する。
+        let year_max = if last == first {
+            last.saturating_add(1)
+        } else {
+            last
+        };
+        let mut axis = Self::whole_years(first, year_max);
+        if meta.range_start_month.is_some() {
+            axis.start = start_frac_with_second(
+                first,
+                meta.range_start_month,
+                meta.range_start_day,
+                meta.range_start_hour,
+                meta.range_start_minute,
+                meta.range_start_second,
+            );
+            axis.start_precise = true;
+        }
+        if meta.range_end_month.is_some() {
+            axis.end = end_frac_with_second(
+                last,
+                meta.range_end_month,
+                meta.range_end_day,
+                meta.range_end_hour,
+                meta.range_end_minute,
+                meta.range_end_second,
+            );
+            axis.end_precise = true;
+        }
+        // An empty or reversed range (W203) keeps the whole-year axis.
+        if axis.end <= axis.start {
+            return Self::whole_years(first, year_max);
+        }
+        axis.range_start = axis.start;
+        axis.range_end = axis.end;
+        axis
+    }
+
+    /// Positions use wall-clock time (ADR 0003 D1) while containment compares
+    /// in UTC (D2), so an item written in another offset can be inside the
+    /// range yet past a precise axis edge. Widen the axis to its visible part.
+    fn widen_for_offsets(&mut self, meta: &tdsl_core::ir::Meta, items: &[Item]) {
+        if !(self.start_precise && self.end_precise) {
+            return;
+        }
+        let (Some(start_offset), Some(end_offset)) = (
+            meta.range_start_offset_minutes,
+            meta.range_end_offset_minutes,
+        ) else {
+            return;
+        };
+        let Some((mut range_first, mut range_last)) = subday_range_bounds_sec(meta) else {
+            return;
+        };
+        // Same seconds as the axis edges (not padded to :59 like tick bounds).
+        range_first.5 = meta.range_start_second.unwrap_or(0);
+        range_last.5 = meta.range_end_second.unwrap_or(0);
+        let first_utc = utc_seconds(range_first, start_offset);
+        let last_utc = utc_seconds(range_last, end_offset);
+        self.range_utc = Some((first_utc, last_utc));
+        let utc = utc_seconds;
+
+        for item in items {
+            let Some(((first, first_offset), (last, last_offset))) = offset_extent(item) else {
+                continue;
+            };
+            if utc(last, last_offset) < first_utc || utc(first, first_offset) > last_utc {
+                continue;
+            }
+            // The visible part starts at the later of the item and the range
+            // start, and ends at the earlier of the two ends.
+            let visible_first = if utc(first, first_offset) >= first_utc {
+                first
+            } else {
+                shift_minutes(range_first, i64::from(first_offset - start_offset))
+            };
+            let visible_last = if utc(last, last_offset) <= last_utc {
+                last
+            } else {
+                shift_minutes(range_last, i64::from(last_offset - end_offset))
+            };
+            self.start = self.start.min(tuple_frac(visible_first));
+            self.end = self.end.max(tuple_frac(visible_last));
+            self.year_min = self.year_min.min(visible_first.0);
+            self.year_max = self.year_max.max(visible_last.0);
+            self.widened = Some(match self.widened {
+                Some((first, last)) => (first.min(visible_first), last.max(visible_last)),
+                None => (visible_first, visible_last),
+            });
+        }
+    }
+
+    /// Calendar bounds for sub-day ticks: the declared range, plus whatever the
+    /// axis was widened by.
+    fn tick_bounds(&self, meta: &tdsl_core::ir::Meta) -> Option<(TimeTupleSec, TimeTupleSec)> {
+        let (first, last) = subday_range_bounds_sec(meta)?;
+        Some(match self.widened {
+            Some((wide_first, wide_last)) => (first.min(wide_first), last.max(wide_last)),
+            None => (first, last),
+        })
+    }
+
+    /// Length of the axis in years.
+    fn span(&self) -> f64 {
+        // i128: an i64 subtraction overflows for extreme ranges.
+        let years = (i128::from(self.year_max) - i128::from(self.year_min)) as f64;
+        years + (self.end - self.year_max as f64) - (self.start - self.year_min as f64)
+    }
+
+    /// Whether a calendar position (tick or grid line) lies on the axis.
+    fn contains(&self, frac: f64) -> bool {
+        frac >= self.start && frac <= self.end
+    }
+
+    /// Like [`Self::contains`] for month/day minor ticks, which leave out the
+    /// closing year boundary of a year-precision end.
+    fn contains_minor_tick(&self, frac: f64) -> bool {
+        self.contains(frac) && (self.end_precise || frac < self.end)
+    }
+
+    /// Whether `item`, spanning `[first, last]` in wall-clock fractions, lies
+    /// wholly beyond a precise end of the declared range. Values with offsets
+    /// are compared in UTC, as validation does (ADR 0003 D2). Year-precision
+    /// ends are handled by the year comparison at the caller.
+    fn excludes(&self, item: &Item, first: f64, last: f64) -> bool {
+        if let (Some((range_first, range_last)), Some(((a, a_offset), (b, b_offset)))) =
+            (self.range_utc, offset_extent(item))
+        {
+            return utc_seconds(b, b_offset) < range_first || utc_seconds(a, a_offset) > range_last;
+        }
+        (self.start_precise && last < self.range_start)
+            || (self.end_precise && first > self.range_end)
+    }
+
+    /// Distance in years from the start of the axis to `year`.
+    fn offset_of_year(&self, year: i64) -> f64 {
+        (year - self.year_min) as f64 - (self.start - self.year_min as f64)
+    }
+}
+
 /// Pre-computed layout: every coordinate needed by the renderer.
 pub struct LayoutModel<'a> {
     pub ir: &'a TimelineIr,
     pub opts: RenderOptions,
     pub year_min: i64,
     pub year_max: i64,
+    pub(crate) axis: AxisBounds,
     pub total_width: f64,
     pub total_height: f64,
     /// #1282: height of the timeline body (margins included), excluding the
@@ -528,37 +714,58 @@ pub struct LayoutModel<'a> {
     pub(crate) table_top_y: f64,
 }
 
+/// The time axis for `ir`. Callers that render subsets of the items on separate
+/// pages compute it once from the whole IR, so that the pages share one axis.
+pub(crate) fn axis_bounds(ir: &TimelineIr) -> Result<AxisBounds, RenderError> {
+    let (first, last) = ir.meta.range;
+    if last >= first {
+        let mut axis = AxisBounds::from_range(&ir.meta);
+        axis.widen_for_offsets(&ir.meta, &ir.items);
+        return Ok(axis);
+    }
+    // range が degenerate な場合は items から導出する。導出もできない
+    // (日付を持つ item が 1 つも無い) 場合は、以前は (0, 2000) という
+    // 魔法の既定値に握りつぶしていた。不正な range が「西暦 0〜2000 年の
+    // 年表」として静かに描画されるため、明示エラーにする (#765)。
+    let (year_min, year_max) = derive_range_from_items(ir).ok_or(RenderError::DegenerateRange {
+        start: first,
+        end: last,
+    })?;
+    Ok(AxisBounds::whole_years(year_min, year_max))
+}
+
 impl<'a> LayoutModel<'a> {
     pub fn compute(ir: &'a TimelineIr, opts: RenderOptions) -> Result<Self, RenderError> {
-        let (year_min, year_max) = ir.meta.range;
-        let (year_min, year_max) = if year_max > year_min {
-            (year_min, year_max)
-        } else if year_max == year_min {
-            // 同一年内のレンジ（例: range 1939-09..1939-10）: items から導出せず一年幅を確保
-            (year_min, year_max.saturating_add(1))
-        } else {
-            // range が degenerate な場合は items から導出する。導出もできない
-            // (日付を持つ item が 1 つも無い) 場合は、以前は (0, 2000) という
-            // 魔法の既定値に握りつぶしていた。不正な range が「西暦 0〜2000 年の
-            // 年表」として静かに描画されるため、明示エラーにする (#765)。
-            derive_range_from_items(ir).ok_or(RenderError::DegenerateRange {
-                start: year_min,
-                end: year_max,
-            })?
-        };
+        let axis = axis_bounds(ir)?;
+        Self::compute_with_axis(ir, opts, axis)
+    }
+
+    pub(crate) fn compute_with_axis(
+        ir: &'a TimelineIr,
+        opts: RenderOptions,
+        axis: AxisBounds,
+    ) -> Result<Self, RenderError> {
+        let AxisBounds {
+            year_min, year_max, ..
+        } = axis;
 
         let mut lanes_ordered: Vec<&Lane> = ir.lanes.iter().collect();
         lanes_ordered.sort_by_key(|l| (l.order, l.id.clone()));
 
         let is_vertical = opts.orientation == Orientation::Vertical;
-        // i128: an i64 subtraction overflows for extreme ranges.
-        let time_span = (i128::from(year_max) - i128::from(year_min)) as f64;
+        let time_span = axis.span();
 
         // #1135: reject axes too large to draw before anything proportional to
         // the range is allocated.
         let tick_step =
             pick_tick_step(year_max.saturating_sub(year_min), opts.scale, AXIS_LABEL_PX);
-        check_axis_limits(time_span, tick_step, &ir.meta, &opts)?;
+        check_axis_limits(
+            time_span,
+            tick_step,
+            &ir.meta,
+            axis.tick_bounds(&ir.meta),
+            &opts,
+        )?;
 
         // #565: Zigzag is mutually exclusive with the #549 bar sub-row stacking
         // (an alternative overlap-avoidance strategy), and only applies when the
@@ -802,8 +1009,7 @@ impl<'a> LayoutModel<'a> {
                     lane_axis,
                     bar_stack_level: bar_stack.item_levels[item_idx],
                     zigzag_offset,
-                    year_min,
-                    year_max,
+                    axis,
                     opts: &opts,
                     orientation: opts.orientation.clone(),
                     color,
@@ -829,6 +1035,7 @@ impl<'a> LayoutModel<'a> {
             opts,
             year_min,
             year_max,
+            axis,
             total_width,
             total_height,
             body_height,
@@ -857,14 +1064,14 @@ impl<'a> LayoutModel<'a> {
     /// - Vertical:   returns the Y coordinate.
     pub fn year_to_primary(&self, year: i64) -> f64 {
         if self.is_vertical() {
-            self.opts.top_margin + (year - self.year_min) as f64 * self.opts.scale
+            self.opts.top_margin + self.axis.offset_of_year(year) * self.opts.scale
         } else {
-            year_to_x(year, self.year_min, self.opts.scale, self.opts.left_gutter)
+            self.year_to_x(year)
         }
     }
 
     pub fn year_to_x(&self, year: i64) -> f64 {
-        year_to_x(year, self.year_min, self.opts.scale, self.opts.left_gutter)
+        self.opts.left_gutter + self.axis.offset_of_year(year) * self.opts.scale
     }
 
     /// Month minor-tick positions for `unit=month` timelines.
@@ -882,7 +1089,7 @@ impl<'a> LayoutModel<'a> {
         for year in self.year_min..=self.year_max {
             for month in 2u8..=12 {
                 let frac = to_year_frac(year, Some(month), None, None, None);
-                if frac < self.year_max as f64 {
+                if self.axis.contains_minor_tick(frac) {
                     ticks.push((year, month));
                 }
             }
@@ -893,13 +1100,23 @@ impl<'a> LayoutModel<'a> {
     /// X coordinate for a (year, month) fractional position.
     pub fn frac_year_to_x(&self, year: i64, month: u8) -> f64 {
         let frac = to_year_frac(year, Some(month), None, None, None);
-        frac_to_x(frac, self.year_min, self.opts.scale, self.opts.left_gutter)
+        frac_to_x(
+            frac,
+            self.axis.start,
+            self.opts.scale,
+            self.opts.left_gutter,
+        )
     }
 
     /// X coordinate for a (year, month, day) fractional position.
     pub fn day_frac_to_x(&self, year: i64, month: u8, day: u8) -> f64 {
         let frac = to_year_frac(year, Some(month), Some(day), None, None);
-        frac_to_x(frac, self.year_min, self.opts.scale, self.opts.left_gutter)
+        frac_to_x(
+            frac,
+            self.axis.start,
+            self.opts.scale,
+            self.opts.left_gutter,
+        )
     }
 
     /// Day-level minor-tick positions for `unit=day` timelines.
@@ -937,7 +1154,7 @@ impl<'a> LayoutModel<'a> {
                 while day <= last {
                     if day == 1 || ((day - 1) as usize).is_multiple_of(step) {
                         let frac = to_year_frac(year, Some(month), Some(day), None, None);
-                        if frac < self.year_max as f64 {
+                        if self.axis.contains_minor_tick(frac) {
                             ticks.push((year, month, day));
                         }
                     }
@@ -954,13 +1171,23 @@ impl<'a> LayoutModel<'a> {
     /// X coordinate for a (year, month, day, hour) fractional position.
     pub fn hour_frac_to_x(&self, year: i64, month: u8, day: u8, hour: u8) -> f64 {
         let frac = to_year_frac(year, Some(month), Some(day), Some(hour), None);
-        frac_to_x(frac, self.year_min, self.opts.scale, self.opts.left_gutter)
+        frac_to_x(
+            frac,
+            self.axis.start,
+            self.opts.scale,
+            self.opts.left_gutter,
+        )
     }
 
     /// X coordinate for a (year, month, day, hour, minute) fractional position.
     pub fn minute_frac_to_x(&self, year: i64, month: u8, day: u8, hour: u8, minute: u8) -> f64 {
         let frac = to_year_frac(year, Some(month), Some(day), Some(hour), Some(minute));
-        frac_to_x(frac, self.year_min, self.opts.scale, self.opts.left_gutter)
+        frac_to_x(
+            frac,
+            self.axis.start,
+            self.opts.scale,
+            self.opts.left_gutter,
+        )
     }
 
     /// X coordinate for a (year, month, day, hour, minute, second) fractional
@@ -986,7 +1213,12 @@ impl<'a> LayoutModel<'a> {
             Some(minute),
             Some(second),
         );
-        frac_to_x(frac, self.year_min, self.opts.scale, self.opts.left_gutter)
+        frac_to_x(
+            frac,
+            self.axis.start,
+            self.opts.scale,
+            self.opts.left_gutter,
+        )
     }
 
     /// Hour-level minor-tick positions for `unit=hour` timelines (#556).
@@ -1006,11 +1238,20 @@ impl<'a> LayoutModel<'a> {
         let Some((mut current, end)) = self.subday_range_bounds() else {
             return Vec::new();
         };
+        // Hour ticks are drawn on the hour, so step from the hour, not from the
+        // range start's minute.
+        current.4 = 0;
 
         let mut ticks = Vec::new();
         while current <= end {
             let (year, month, day, hour, _) = current;
-            ticks.push((year, month, day, hour));
+            // A day-precision range end closes the axis at 00:00 of that day.
+            if self
+                .axis
+                .contains(to_year_frac(year, Some(month), Some(day), Some(hour), None))
+            {
+                ticks.push((year, month, day, hour));
+            }
             current = advance_time_minutes(current, i64::from(step / 60));
         }
         ticks
@@ -1036,7 +1277,15 @@ impl<'a> LayoutModel<'a> {
         let mut ticks = Vec::new();
         while current <= end {
             let (year, month, day, hour, minute) = current;
-            ticks.push((year, month, day, hour, minute));
+            if self.axis.contains(to_year_frac(
+                year,
+                Some(month),
+                Some(day),
+                Some(hour),
+                Some(minute),
+            )) {
+                ticks.push((year, month, day, hour, minute));
+            }
             current = advance_time_minutes(current, i64::from(step / 60));
         }
         ticks
@@ -1057,45 +1306,43 @@ impl<'a> LayoutModel<'a> {
             return Vec::new();
         };
 
-        let Some((mut current, end)) = subday_range_bounds_sec(&self.ir.meta) else {
+        let Some((mut current, end)) = self.axis.tick_bounds(&self.ir.meta) else {
             return Vec::new();
         };
 
         let mut ticks = Vec::new();
         while current <= end {
-            ticks.push(current);
+            let (year, month, day, hour, minute, second) = current;
+            if self.axis.contains(to_year_frac_with_second(
+                year,
+                Some(month),
+                Some(day),
+                Some(hour),
+                Some(minute),
+                Some(second),
+            )) {
+                ticks.push(current);
+            }
             current = advance_time_seconds(current, i64::from(step));
         }
         ticks
     }
 
-    /// Declared date/time bounds for sub-day axes. Requires at least month/day
+    /// Date/time bounds for sub-day axes. Requires at least month/day
     /// precision on both range endpoints; otherwise `unit hour/minute` has no
     /// meaningful bounded tick domain and returns no sub-day ticks instead of
     /// exploding to an entire padded year.
     fn subday_range_bounds(&self) -> Option<(TimeTuple, TimeTuple)> {
-        let meta = &self.ir.meta;
-        Some((
-            (
-                meta.range.0,
-                meta.range_start_month?,
-                meta.range_start_day?,
-                meta.range_start_hour.unwrap_or(0),
-                meta.range_start_minute.unwrap_or(0),
-            ),
-            (
-                meta.range.1,
-                meta.range_end_month?,
-                meta.range_end_day?,
-                meta.range_end_hour.unwrap_or(23),
-                meta.range_end_minute.unwrap_or(59),
-            ),
-        ))
+        let (first, last) = self.axis.tick_bounds(&self.ir.meta)?;
+        let minutes = |(y, mo, d, h, mi, _): TimeTupleSec| (y, mo, d, h, mi);
+        Some((minutes(first), minutes(last)))
     }
 
-    /// Tick positions (year values) within [year_min, year_max], inclusive of year_min if aligned.
+    /// Tick positions (year values) on the axis, both edges included.
     pub fn ticks(&self) -> Vec<i64> {
-        multiples_in_range(self.year_min, self.year_max, self.tick_step.max(1))
+        let mut ticks = multiples_in_range(self.year_min, self.year_max, self.tick_step.max(1));
+        ticks.retain(|year| self.axis.contains(*year as f64));
+        ticks
     }
 
     /// The `GridStyle` actually used for grid-line rendering (#564).
@@ -1115,7 +1362,7 @@ impl<'a> LayoutModel<'a> {
 
     /// Grid line positions for the current `GridStyle`.
     ///
-    /// Returns fractional year values (f64) covering [year_min, year_max].
+    /// Returns fractional year values (f64) on the axis.
     /// - `GridStyle::None`   → empty (no grid lines drawn)
     /// - `GridStyle::Decade` → one position per 10 years
     /// - `GridStyle::Year`   → one position per year
@@ -1132,14 +1379,18 @@ impl<'a> LayoutModel<'a> {
             GridStyle::Decade => multiples_in_range(self.year_min, self.year_max, 10)
                 .into_iter()
                 .map(|y| y as f64)
+                .filter(|y| self.axis.contains(*y))
                 .collect(),
-            GridStyle::Year => (self.year_min..=self.year_max).map(|y| y as f64).collect(),
+            GridStyle::Year => (self.year_min..=self.year_max)
+                .map(|y| y as f64)
+                .filter(|y| self.axis.contains(*y))
+                .collect(),
             GridStyle::Month => {
                 let mut positions = Vec::new();
                 for year in self.year_min..=self.year_max {
                     for month in 0u8..12 {
                         let frac = year as f64 + month as f64 / 12.0;
-                        if frac >= self.year_min as f64 && frac <= self.year_max as f64 {
+                        if self.axis.contains(frac) {
                             positions.push(frac);
                         }
                     }
@@ -1241,8 +1492,7 @@ struct ItemLayoutArgs<'a> {
     /// time; `None` when Zigzag is inactive (not requested, or the lane-count
     /// fallback applied) or Zigzag is active but this item's lane isn't found.
     zigzag_offset: Option<f64>,
-    year_min: i64,
-    year_max: i64,
+    axis: AxisBounds,
     opts: &'a RenderOptions,
     orientation: Orientation,
     color: String,
@@ -1499,8 +1749,7 @@ fn compute_item<'a>(item: &'a Item, items: &mut Vec<LaidItem<'a>>, args: ItemLay
         lane_axis,
         bar_stack_level,
         zigzag_offset,
-        year_min,
-        year_max,
+        axis,
         opts,
         orientation,
         color,
@@ -1514,11 +1763,18 @@ fn compute_item<'a>(item: &'a Item, items: &mut Vec<LaidItem<'a>>, args: ItemLay
     };
 
     // #1255: a bar wholly outside the axis is not laid out, so it leaves no
-    // label or focusable element behind. Compared by year, so an item that
-    // touches a boundary year is still kept.
+    // label or focusable element behind. At a year-precision range end this is
+    // compared by year, so an item that touches a boundary year is still kept.
+    // At a finer end (#1311) the item's extent is compared with the axis.
+    let AxisBounds {
+        year_min, year_max, ..
+    } = axis;
     if let Item::Span { start, end, .. } | Item::EventRange { start, end, .. } = item
         && (*end < year_min || *start > year_max)
     {
+        return;
+    }
+    if bar_interval(item).is_some_and(|(first, last)| axis.excludes(item, first, last)) {
         return;
     }
 
@@ -1570,7 +1826,7 @@ fn compute_item<'a>(item: &'a Item, items: &mut Vec<LaidItem<'a>>, args: ItemLay
                 *end_second,
             );
             let (primary_start, primary_extent) =
-                primary_axis_segment(sf, ef, year_min, year_max, opts.scale, primary_anchor);
+                primary_axis_segment(sf, ef, axis.start, axis.end, opts.scale, primary_anchor);
             let cross_start = lane_axis - span_half_h + bar_stack_offset;
             let cross_extent = span_half_h * 2.0;
             let (x, y, width, height) = if is_vertical {
@@ -1582,8 +1838,8 @@ fn compute_item<'a>(item: &'a Item, items: &mut Vec<LaidItem<'a>>, args: ItemLay
                 opts.show_boundary_clip_markers,
                 sf,
                 ef,
-                year_min,
-                year_max,
+                axis.start,
+                axis.end,
             );
             items.push(LaidItem::Span {
                 item,
@@ -1630,7 +1886,7 @@ fn compute_item<'a>(item: &'a Item, items: &mut Vec<LaidItem<'a>>, args: ItemLay
                 *end_second,
             );
             let (primary_start, primary_extent) =
-                primary_axis_segment(sf, ef, year_min, year_max, opts.scale, primary_anchor);
+                primary_axis_segment(sf, ef, axis.start, axis.end, opts.scale, primary_anchor);
             // Horizontal bands sit just below the lane center
             // (EVENT_RANGE_Y_OFFSET); vertical bands are centered on the lane
             // axis. This asymmetry is preserved verbatim from the original
@@ -1654,8 +1910,8 @@ fn compute_item<'a>(item: &'a Item, items: &mut Vec<LaidItem<'a>>, args: ItemLay
                 opts.show_boundary_clip_markers,
                 sf,
                 ef,
-                year_min,
-                year_max,
+                axis.start,
+                axis.end,
             );
             items.push(LaidItem::EventRange {
                 item,
@@ -1690,7 +1946,10 @@ fn compute_item<'a>(item: &'a Item, items: &mut Vec<LaidItem<'a>>, args: ItemLay
                 *time_minute,
                 *time_second,
             );
-            let primary = primary_anchor + (frac - year_min as f64) * opts.scale;
+            if axis.excludes(item, frac, frac) {
+                return;
+            }
+            let primary = primary_anchor + (frac - axis.start) * opts.scale;
             // #565: Zigzag shifts the Event's cross-axis (lane) position by
             // `bar_stack_offset` (which carries the signed zigzag offset here;
             // #549 never stacks Events, so this is 0.0 outside Zigzag mode).
@@ -2619,10 +2878,6 @@ fn format_time_parts(t: tdsl_core::ir::TimeParts) -> String {
     out
 }
 
-fn year_to_x(year: i64, year_min: i64, scale: f64, left_gutter: f64) -> f64 {
-    left_gutter + (year - year_min) as f64 * scale
-}
-
 /// Convert year + optional month + optional day to a fractional year value.
 fn to_year_frac(
     year: i64,
@@ -2696,8 +2951,163 @@ fn end_frac_with_second(
     }
 }
 
-fn frac_to_x(frac: f64, year_min: i64, scale: f64, left_gutter: f64) -> f64 {
-    left_gutter + (frac - year_min as f64) * scale
+/// Seconds since the epoch of [`calendar_seconds`], normalized to UTC.
+fn utc_seconds(time: TimeTupleSec, offset_minutes: i16) -> i128 {
+    calendar_seconds(time) - i128::from(offset_minutes) * 60
+}
+
+/// Wall-clock endpoints and UTC offsets of an item written with offsets.
+/// `None` when either endpoint has no offset.
+fn offset_extent(item: &Item) -> Option<((TimeTupleSec, i16), (TimeTupleSec, i16))> {
+    let point = |year: i64,
+                 month: &Option<u8>,
+                 day: &Option<u8>,
+                 hour: &Option<u8>,
+                 minute: &Option<u8>,
+                 second: &Option<u8>,
+                 offset: &Option<i16>| {
+        // An offset is only ever written after a full date and time.
+        Some((
+            (
+                year,
+                (*month)?,
+                (*day)?,
+                (*hour)?,
+                (*minute)?,
+                second.unwrap_or(0),
+            ),
+            (*offset)?,
+        ))
+    };
+    match item {
+        Item::Span {
+            start,
+            end,
+            start_month,
+            start_day,
+            start_hour,
+            start_minute,
+            start_second,
+            start_offset_minutes,
+            end_month,
+            end_day,
+            end_hour,
+            end_minute,
+            end_second,
+            end_offset_minutes,
+            ..
+        }
+        | Item::EventRange {
+            start,
+            end,
+            start_month,
+            start_day,
+            start_hour,
+            start_minute,
+            start_second,
+            start_offset_minutes,
+            end_month,
+            end_day,
+            end_hour,
+            end_minute,
+            end_second,
+            end_offset_minutes,
+            ..
+        } => Some((
+            point(
+                *start,
+                start_month,
+                start_day,
+                start_hour,
+                start_minute,
+                start_second,
+                start_offset_minutes,
+            )?,
+            point(
+                *end,
+                end_month,
+                end_day,
+                end_hour,
+                end_minute,
+                end_second,
+                end_offset_minutes,
+            )?,
+        )),
+        Item::Event {
+            time,
+            time_month,
+            time_day,
+            time_hour,
+            time_minute,
+            time_second,
+            time_offset_minutes,
+            ..
+        } => {
+            let at = point(
+                *time,
+                time_month,
+                time_day,
+                time_hour,
+                time_minute,
+                time_second,
+                time_offset_minutes,
+            )?;
+            Some((at, at))
+        }
+    }
+}
+
+/// Moves a wall-clock time by `delta` minutes in either direction.
+fn shift_minutes(
+    (mut year, mut month, mut day, hour, minute, second): TimeTupleSec,
+    delta: i64,
+) -> TimeTupleSec {
+    let total = i64::from(hour) * 60 + i64::from(minute) + delta;
+    let mut days = total.div_euclid(24 * 60);
+    let of_day = total.rem_euclid(24 * 60);
+    while days > 0 {
+        days -= 1;
+        day += 1;
+        if day > tdsl_core::ir::days_in_month(year, month) {
+            day = 1;
+            month += 1;
+            if month > 12 {
+                month = 1;
+                year += 1;
+            }
+        }
+    }
+    while days < 0 {
+        days += 1;
+        if day > 1 {
+            day -= 1;
+        } else {
+            if month > 1 {
+                month -= 1;
+            } else {
+                month = 12;
+                year -= 1;
+            }
+            day = tdsl_core::ir::days_in_month(year, month);
+        }
+    }
+    let (hour, minute) = ((of_day / 60) as u8, (of_day % 60) as u8);
+    (year, month, day, hour, minute, second)
+}
+
+fn tuple_frac((year, month, day, hour, minute, second): TimeTupleSec) -> f64 {
+    to_year_frac_with_second(
+        year,
+        Some(month),
+        Some(day),
+        Some(hour),
+        Some(minute),
+        Some(second),
+    )
+}
+
+fn frac_to_x(frac: f64, axis_start: f64, scale: f64, left_gutter: f64) -> f64 {
+    left_gutter + (frac - axis_start) * scale
 }
 
 fn year_in_range(year: i64, year_min: i64, year_max: i64) -> bool {
@@ -2707,47 +3117,47 @@ fn year_in_range(year: i64, year_min: i64, year_max: i64) -> bool {
 /// Compute the (start, extent) of a span/event-range projected onto the time
 /// (primary) axis.
 ///
-/// `anchor` is the pixel coordinate where `year_min` falls on the primary
+/// `anchor` is the pixel coordinate where `axis_start` falls on the primary
 /// axis: `left_gutter` for horizontal layouts, `top_margin` for vertical
 /// layouts. The same formula serves both orientations.
 fn primary_axis_segment(
     start_frac: f64,
     end_frac: f64,
-    year_min: i64,
-    year_max: i64,
+    axis_start: f64,
+    axis_end: f64,
     scale: f64,
     anchor: f64,
 ) -> (f64, f64) {
-    let s = start_frac.max(year_min as f64);
-    let e = end_frac.min(year_max as f64);
+    let s = start_frac.max(axis_start);
+    let e = end_frac.min(axis_end);
     if e < s {
-        return (anchor + (start_frac - year_min as f64) * scale, 0.0);
+        return (anchor + (start_frac - axis_start) * scale, 0.0);
     }
-    (anchor + (s - year_min as f64) * scale, (e - s) * scale)
+    (anchor + (s - axis_start) * scale, (e - s) * scale)
 }
 
 /// `(continues_from_previous_page, continues_to_next_page)` for a
 /// `Span`/`EventRange` item's fractional `[start_frac, end_frac]` extent
-/// against `[year_min, year_max]` (issue #734). Both are always `false` when
+/// against `[axis_start, axis_end]` (issue #734). Both are always `false` when
 /// `enabled` is `false`, or when the item's extent does not overlap
-/// `[year_min, year_max]` — a bar that only touches the page's edge is not
+/// `[axis_start, axis_end]` — a bar that only touches the page's edge is not
 /// actually shown on this page, so it must never get a marker either. (Items
 /// wholly outside by year are dropped earlier by `compute_item`, #1255.)
 fn continuation_marker_flags(
     enabled: bool,
     start_frac: f64,
     end_frac: f64,
-    year_min: i64,
-    year_max: i64,
+    axis_start: f64,
+    axis_end: f64,
 ) -> (bool, bool) {
     if !enabled {
         return (false, false);
     }
-    let on_this_page = end_frac > year_min as f64 && start_frac < year_max as f64;
+    let on_this_page = end_frac > axis_start && start_frac < axis_end;
     if !on_this_page {
         return (false, false);
     }
-    (start_frac < year_min as f64, end_frac > year_max as f64)
+    (start_frac < axis_start, end_frac > axis_end)
 }
 
 fn derive_range_from_items(ir: &TimelineIr) -> Option<(i64, i64)> {
@@ -2859,11 +3269,11 @@ fn subday_range_bounds_sec(meta: &tdsl_core::ir::Meta) -> Option<(TimeTupleSec, 
 }
 
 /// Number of sub-day minor ticks the declared range would produce.
-fn subday_tick_count(meta: &tdsl_core::ir::Meta, scale: f64) -> f64 {
-    let Some(step) = subday_step_seconds(&meta.unit, scale) else {
+fn subday_tick_count(unit: &str, bounds: Option<(TimeTupleSec, TimeTupleSec)>, scale: f64) -> f64 {
+    let Some(step) = subday_step_seconds(unit, scale) else {
         return 0.0;
     };
-    let Some((start, end)) = subday_range_bounds_sec(meta) else {
+    let Some((start, end)) = bounds else {
         return 0.0;
     };
     // 座標は月ごとに 1 日の幅が違うため、本数は座標差ではなく暦上の経過秒から数える。
@@ -2890,6 +3300,7 @@ fn check_axis_limits(
     time_span: f64,
     tick_step: i64,
     meta: &tdsl_core::ir::Meta,
+    tick_bounds: Option<(TimeTupleSec, TimeTupleSec)>,
     opts: &RenderOptions,
 ) -> Result<(), RenderError> {
     let axis_px = time_span * opts.scale;
@@ -2921,7 +3332,7 @@ fn check_axis_limits(
     let ticks = time_span / tick_step as f64;
     let count = ticks
         .max(time_span * f64::max(grid_per_year, minor_per_year))
-        .max(subday_tick_count(meta, opts.scale));
+        .max(subday_tick_count(&meta.unit, tick_bounds, opts.scale));
     if count > MAX_AXIS_POSITIONS as f64 {
         return Err(RenderError::TooManyAxisPositions {
             count: count as u64,
@@ -3656,6 +4067,245 @@ mod tests {
             format_minute_tick_label(7, 20, 20, 17, false),
             "07-20 20:17"
         );
+    }
+
+    // ─── 軸の両端の精度 (#1311) ─────────────────────────────────────────────
+
+    /// 1969-07-20T00:00..1969-07-21T06:00 (30 時間)。
+    fn mk_thirty_hour_ir() -> TimelineIr {
+        let event = |id: &str, day: u8, hour: u8| Item::Event {
+            id: id.into(),
+            lane: "x".into(),
+            time: 1969,
+            time_month: Some(7),
+            time_day: Some(day),
+            time_hour: Some(hour),
+            time_minute: Some(0),
+            time_second: None,
+            time_offset_minutes: None,
+            label: id.into(),
+            tags: vec![],
+            source: None,
+            origin: None,
+            note: None,
+            link: None,
+            color: None,
+            source_span: None,
+        };
+        TimelineIr {
+            meta: tdsl_core::ir::Meta {
+                title: "t".into(),
+                unit: "hour".into(),
+                range: (1969, 1969),
+                range_start_month: Some(7),
+                range_start_day: Some(20),
+                range_start_hour: Some(0),
+                range_start_minute: Some(0),
+                range_end_month: Some(7),
+                range_end_day: Some(21),
+                range_end_hour: Some(6),
+                range_end_minute: Some(0),
+                calendar: "proleptic_gregorian".into(),
+                ..Default::default()
+            },
+            lanes: vec![Lane {
+                id: "x".into(),
+                label: "X".into(),
+                kind: "custom".into(),
+                order: 1,
+                group: None,
+                color: None,
+                source_span: None,
+            }],
+            items: vec![
+                event("before", 19, 23),
+                event("first", 20, 0),
+                event("last", 21, 6),
+                event("after", 21, 7),
+            ],
+            imports: vec![],
+            sources: vec![],
+        }
+    }
+
+    #[test]
+    fn axis_edges_follow_range_precision() {
+        let ir = mk_thirty_hour_ir();
+        let axis_px = 3000.0;
+        let year_hours = 365.25 * 24.0;
+        for orientation in [Orientation::Horizontal, Orientation::Vertical] {
+            let opts = RenderOptions {
+                // 30 時間が約 3000px になる縮尺。
+                scale: axis_px * year_hours / 30.0,
+                orientation: orientation.clone(),
+                grid: GridStyle::Month,
+                ..RenderOptions::default()
+            };
+            let anchor = match orientation {
+                Orientation::Vertical => opts.top_margin,
+                _ => opts.left_gutter,
+            };
+            let layout = LayoutModel::compute(&ir, opts.clone()).unwrap();
+
+            // 軸の長さは 1 年分ではなく 30 時間分。
+            let length = match orientation {
+                Orientation::Vertical => layout.total_height - opts.top_margin - opts.bottom_margin,
+                _ => layout.total_width - opts.left_gutter - opts.right_margin,
+            };
+            assert!((length - axis_px).abs() < axis_px * 0.02, "length={length}");
+
+            // range の両端の Event が軸の両端に来て、範囲外の Event は描かない。
+            let positions: Vec<f64> = layout
+                .items
+                .iter()
+                .filter_map(|item| match item {
+                    LaidItem::Event { x, y_dot, .. } => Some(match orientation {
+                        Orientation::Vertical => *y_dot,
+                        _ => *x,
+                    }),
+                    _ => None,
+                })
+                .collect();
+            assert_eq!(positions.len(), 2, "{positions:?}");
+            assert!((positions[0] - anchor).abs() < 0.01, "{positions:?}");
+            assert!(
+                (positions[1] - anchor - length).abs() < 0.01,
+                "{positions:?}"
+            );
+
+            // 軸の外の年目盛りやグリッド線は出さない。
+            assert!(layout.ticks().is_empty());
+            assert!(layout.grid_positions().is_empty());
+            let ticks = layout.hour_ticks();
+            assert_eq!(ticks.first(), Some(&(1969, 7, 20, 0)));
+            assert_eq!(ticks.last(), Some(&(1969, 7, 21, 6)));
+        }
+    }
+
+    #[test]
+    fn axis_widens_for_in_range_items_written_in_another_offset() {
+        let source = r#"
+timeline "t" {
+  unit hour;
+  range 2024-01-01T00:00Z..2024-01-01T12:00Z;
+}
+lane "l" as l { kind custom; }
+event l 2023-12-31T20:00-05:00 "west" {};
+event l 2024-01-01T20:00+09:00 "east" {};
+event l 2024-01-02T20:00+09:00 "outside" {};
+"#;
+        let file = tdsl_parser::parse(source).unwrap();
+        let ir = tdsl_core::lower::lower_static(&file).unwrap();
+        let layout = LayoutModel::compute(&ir, RenderOptions::default()).unwrap();
+
+        // west は UTC 01:00、east は UTC 11:00 で range 内。軸は両方の暦時刻まで広がる。
+        assert_eq!(layout.axis.start, tuple_frac((2023, 12, 31, 20, 0, 0)));
+        assert_eq!(layout.axis.end, tuple_frac((2024, 1, 1, 20, 0, 0)));
+        assert_eq!(layout.items.len(), 2);
+    }
+
+    fn layout_source(source: &str, opts: RenderOptions, check: impl FnOnce(&LayoutModel)) {
+        let file = tdsl_parser::parse(source).unwrap();
+        let ir = tdsl_core::lower::lower_static(&file).unwrap();
+        check(&LayoutModel::compute(&ir, opts).unwrap());
+    }
+
+    fn hour_scale() -> RenderOptions {
+        RenderOptions {
+            scale: 365.25 * 24.0 * 6.0,
+            ..RenderOptions::default()
+        }
+    }
+
+    #[test]
+    fn items_are_dropped_against_the_declared_range_not_the_widened_axis() {
+        let source = r#"
+timeline "t" { unit hour; range 2024-01-01T00:00Z..2024-01-01T12:00Z; }
+lane "l" as l { kind custom; }
+event l 2024-01-01T20:00+09:00 "inside" {};
+event l 2024-01-01T15:00Z "outside" {};
+"#;
+        layout_source(source, hour_scale(), |layout| {
+            assert_eq!(layout.items.len(), 1);
+            // 時目盛りは広げた軸の端まで続く。
+            assert_eq!(layout.hour_ticks().last(), Some(&(2024, 1, 1, 20)));
+        });
+    }
+
+    #[test]
+    fn axis_does_not_widen_for_seconds_the_range_does_not_include() {
+        let source = r#"
+timeline "t" { unit second; range 2024-01-01T00:00Z..2024-01-01T12:00Z; }
+lane "l" as l { kind custom; }
+span l 2024-01-01T19:00+09:00..2024-01-01T22:00+09:00 "s" {};
+"#;
+        layout_source(source, RenderOptions::default(), |layout| {
+            assert_eq!(layout.axis.end, tuple_frac((2024, 1, 1, 21, 0, 0)));
+        });
+    }
+
+    #[test]
+    fn hour_ticks_are_on_the_hour_when_the_range_starts_mid_hour() {
+        let source = r#"
+timeline "t" { unit hour; range 2024-01-01T20:17..2024-01-01T23:05; }
+lane "l" as l { kind custom; }
+"#;
+        layout_source(source, hour_scale(), |layout| {
+            let hours: Vec<u8> = layout.hour_ticks().iter().map(|tick| tick.3).collect();
+            assert_eq!(hours, [21, 22, 23]);
+        });
+    }
+
+    #[test]
+    fn lane_pages_share_one_time_axis() {
+        let source = r#"
+timeline "t" { unit hour; range 2024-01-01T00:00Z..2024-01-01T12:00Z; }
+lane "a" as a { kind custom; order 1; }
+lane "b" as b { kind custom; order 2; }
+event a 2024-01-01T06:00Z "plain" {};
+event b 2024-01-01T20:00+09:00 "widening" {};
+"#;
+        let file = tdsl_parser::parse(source).unwrap();
+        let ir = tdsl_core::lower::lower_static(&file).unwrap();
+        let pages = crate::pagination::paginate_svg_by_lane_groups(&ir, &hour_scale(), 1)
+            .unwrap()
+            .pages;
+        let width = |svg: &str| svg.split("viewBox=\"").nth(1).unwrap()[..20].to_owned();
+        assert_eq!(width(&pages[0].svg), width(&pages[1].svg));
+    }
+
+    #[test]
+    fn shift_minutes_crosses_month_and_year_boundaries() {
+        assert_eq!(
+            shift_minutes((2024, 1, 1, 0, 30, 5), -60),
+            (2023, 12, 31, 23, 30, 5)
+        );
+        assert_eq!(
+            shift_minutes((2024, 2, 29, 23, 0, 0), 120),
+            (2024, 3, 1, 1, 0, 0)
+        );
+    }
+
+    #[test]
+    fn subday_ticks_stop_at_a_day_precision_range_end() {
+        let mut ir = mk_thirty_hour_ir();
+        ir.meta.range_end_hour = None;
+        ir.meta.range_end_minute = None;
+        let opts = RenderOptions {
+            scale: 365.25 * 24.0 * 6.0,
+            ..RenderOptions::default()
+        };
+        let layout = LayoutModel::compute(&ir, opts).unwrap();
+        assert_eq!(layout.hour_ticks().last(), Some(&(1969, 7, 21, 0)));
+    }
+
+    #[test]
+    fn empty_precise_range_keeps_the_whole_year_axis() {
+        let mut ir = mk_thirty_hour_ir();
+        ir.meta.range_end_day = Some(20);
+        ir.meta.range_end_hour = Some(0);
+        let layout = LayoutModel::compute(&ir, RenderOptions::default()).unwrap();
+        assert_eq!((layout.axis.start, layout.axis.end), (1969.0, 1970.0));
     }
 
     #[test]
@@ -4603,7 +5253,7 @@ mod tests {
 
     #[test]
     fn span_clamps_to_range() {
-        let (x, w) = primary_axis_segment(-600.0, 300.0, -500, 200, 2.0, 120.0);
+        let (x, w) = primary_axis_segment(-600.0, 300.0, -500.0, 200.0, 2.0, 120.0);
         // start clamped to -500 → x=120
         assert_eq!(x, 120.0);
         // end clamped to 200 → width = (200-(-500))*2 = 1400
@@ -4616,7 +5266,7 @@ mod tests {
         // (top_margin instead of left_gutter); ensures the unified helper
         // covers the orientation that previously had its own
         // span_y_height_frac_vertical implementation.
-        let (y, h) = primary_axis_segment(-600.0, 300.0, -500, 200, 2.0, 40.0);
+        let (y, h) = primary_axis_segment(-600.0, 300.0, -500.0, 200.0, 2.0, 40.0);
         assert_eq!(y, 40.0);
         assert_eq!(h, 1400.0);
     }
@@ -4624,8 +5274,8 @@ mod tests {
     #[test]
     fn month_precision_shifts_x_position() {
         // February (month=2) should be 1/12 of a year to the right of January (no month).
-        let x_jan = frac_to_x(to_year_frac(100, None, None, None, None), 0, 2.0, 0.0);
-        let x_feb = frac_to_x(to_year_frac(100, Some(2), None, None, None), 0, 2.0, 0.0);
+        let x_jan = frac_to_x(to_year_frac(100, None, None, None, None), 0.0, 2.0, 0.0);
+        let x_feb = frac_to_x(to_year_frac(100, Some(2), None, None, None), 0.0, 2.0, 0.0);
         assert!((x_feb - x_jan - 2.0 / 12.0).abs() < 0.001);
     }
 
@@ -4715,7 +5365,7 @@ mod tests {
             meta.range_end_hour = Some(0);
             meta.range_end_minute = Some(0);
             meta.range_end_second = Some(0);
-            subday_tick_count(&meta, scale)
+            subday_tick_count(&meta.unit, subday_range_bounds_sec(&meta), scale)
         };
         // 11 日間はどの月でも 950,400 秒 + 始点の 1 本
         assert_eq!(count(2023, (1, 1), (1, 12)), 950_401.0);
@@ -4739,7 +5389,7 @@ mod tests {
         let event_x = |month, day, hour| {
             frac_to_x(
                 to_year_frac(2024, Some(month), Some(day), Some(hour), None),
-                layout.year_min,
+                layout.axis.start,
                 layout.opts.scale,
                 layout.opts.left_gutter,
             )

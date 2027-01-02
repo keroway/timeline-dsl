@@ -463,7 +463,7 @@ fn render_grid_lines(s: &mut String, layout: &LayoutModel) -> std::fmt::Result {
         let x1 = layout.opts.left_gutter;
         let x2 = layout.total_width - layout.opts.right_margin;
         for frac in &positions {
-            let y = layout.opts.top_margin + (frac - layout.year_min as f64) * layout.opts.scale;
+            let y = layout.opts.top_margin + (frac - layout.axis.start) * layout.opts.scale;
             writeln!(
                 s,
                 r##"  <line class="{class}" role="presentation" x1="{x1}" y1="{y}" x2="{x2}" y2="{y}" stroke="{stroke}" stroke-width="{stroke_width}" stroke-opacity="{stroke_opacity}"/>"##,
@@ -477,7 +477,7 @@ fn render_grid_lines(s: &mut String, layout: &LayoutModel) -> std::fmt::Result {
         let y1 = layout.opts.top_margin;
         let y2 = layout.body_height - layout.opts.bottom_margin;
         for frac in &positions {
-            let x = layout.opts.left_gutter + (frac - layout.year_min as f64) * layout.opts.scale;
+            let x = layout.opts.left_gutter + (frac - layout.axis.start) * layout.opts.scale;
             writeln!(
                 s,
                 r##"  <line class="{class}" role="presentation" x1="{x}" y1="{y1}" x2="{x}" y2="{y2}" stroke="{stroke}" stroke-width="{stroke_width}" stroke-opacity="{stroke_opacity}"/>"##,
@@ -2421,7 +2421,8 @@ span l 2024-03-04T10:00:01+05:45..2024-03-04T11:00:59+05:45 "span" {};
         let opts = RenderOptions {
             show_table: true,
             layout_style: LayoutStyle::Gantt,
-            scale: 1_000_000.0,
+            // 軸は range の 12 時間分（#1311）なので、大きい値にする。
+            scale: 10_000_000.0,
             ..RenderOptions::default()
         };
         let svg = render_svg(&LayoutModel::compute(&ir, opts).unwrap()).unwrap();
