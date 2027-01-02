@@ -18,7 +18,7 @@ inputs:
     required: false
     default: ''
   offline:
-    description: 'Run in offline mode — skip Wikidata fetching, use local cache only'
+    description: 'Run in offline mode — skip Wikidata resolution and process static items only (the local cache is not read either)'
     required: false
     default: 'false'
   interactive:
