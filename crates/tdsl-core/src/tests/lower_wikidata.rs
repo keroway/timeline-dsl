@@ -1991,3 +1991,70 @@ async fn same_reference_name_in_different_imports_is_allowed() {
 
     lower::lower_with_wikidata(&file, &client).await.unwrap();
 }
+
+/// #1306: accessor は指定精度で切り詰め、元データのより細かい値を IR に入れない。
+#[tokio::test]
+async fn claim_accessor_truncates_to_requested_precision() {
+    for (accessor, expected) in [
+        ("month", [Some(10), None, None, None, None]),
+        ("day", [Some(10), Some(23), None, None, None]),
+        ("hour", [Some(10), Some(23), Some(14), None, None]),
+        ("minute", [Some(10), Some(23), Some(14), Some(35), None]),
+    ] {
+        let src = format!(
+            r#"
+            timeline "T" {{ unit year; range 1800..1900; }}
+            lane "L" as l {{ kind custom; order 1; }}
+            import wikidata as wd {{ entity Q1 as x; }}
+            map wd.x to event {{ lane l; time claim(P571).{accessor}; label label@ja; }}
+        "#
+        );
+        let file = tdsl_parser::parse(&src).unwrap();
+        let mut entity = make_entity("Q1", "x", 1868, 1869);
+        entity.claims.insert(
+            "P571".to_string(),
+            vec![Statement {
+                mainsnak: Snak {
+                    snaktype: "value".to_string(),
+                    property: "P571".to_string(),
+                    datavalue: Some(DataValue::Time {
+                        value: TimeValue {
+                            time: "+1868-10-23T14:35:42Z".to_string(),
+                            precision: 14,
+                            calendarmodel: String::new(),
+                        },
+                    }),
+                },
+                rank: "normal".to_string(),
+                qualifiers: HashMap::new(),
+            }],
+        );
+        let client = MockWikidataClient {
+            entities: HashMap::from([("Q1".to_string(), entity)]),
+            query_results: vec![],
+        };
+
+        let ir = lower::lower_with_wikidata(&file, &client).await.unwrap();
+        let [
+            ir::Item::Event {
+                time_month,
+                time_day,
+                time_hour,
+                time_minute,
+                time_second,
+                ..
+            },
+        ] = ir.items.as_slice()
+        else {
+            panic!("expected one event, got: {:?}", ir.items);
+        };
+        let actual = [
+            *time_month,
+            *time_day,
+            *time_hour,
+            *time_minute,
+            *time_second,
+        ];
+        assert_eq!(actual, expected, "accessor: {accessor}");
+    }
+}

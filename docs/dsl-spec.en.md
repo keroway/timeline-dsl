@@ -486,7 +486,7 @@ Both line comments and block comments are supported.
 
 - Range: `start..end` (e.g., `-0206-01-15..-0206-02-20`, `1939-09-01..1945-09-02`, `1969-07-20T20:17..1969-07-20T21:00`)
 - BCE dates with month/day or time-of-day precision use a signed 4-digit year (e.g., `-0206-01-15`)
-- Wikidata time values can be accessed using `.year`, `.month`, `.day`, `.hour`, `.minute`, or `.second`. For example, `claim(P585).second` resolves only values with Wikidata precision 14 and preserves the second. If the source value lacks the requested precision, the expression is unresolved and the next `??` fallback is evaluated. If a required field remains unresolved, the item is omitted and a warning is reported; no silent fallback is applied.
+- Wikidata time values can be accessed using `.year`, `.month`, `.day`, `.hour`, `.minute`, or `.second`. For example, `claim(P585).second` resolves only values with Wikidata precision 14 and preserves the second. A finer source value is truncated to the requested precision (`.month` keeps year and month, `.day` up to the day, `.hour` up to the hour, `.minute` up to the minute; `.year` or no accessor keeps only the year). If the source value lacks the requested precision, the expression is unresolved and the next `??` fallback is evaluated. If a required field remains unresolved, the item is omitted and a warning is reported; no silent fallback is applied.
 - Offset-bearing values are normalized to UTC for comparison. Comparing an offset-bearing value with an offset-free value in the same comparison context is an explicit `MixedOffsetComparison` error. Wikidata imports remain offset-free.
 
 ## CLI
