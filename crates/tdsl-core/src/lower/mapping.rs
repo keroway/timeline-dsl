@@ -476,20 +476,51 @@ pub(crate) fn eval_claim_expr(
     match dv {
         DataValue::Time { value } => {
             let tp = time_value_to_timepoint(value).ok()?;
+            // 元データが要求精度を持たなければ未解決（`??` の次候補へ）。
+            // 持つ場合は、要求より細かいフィールドを落とす（#1306）。
             let mut result = match expr.accessor {
-                Some(ast::ClaimAccessor::Month) => tp.month.map(|_| tp)?,
-                Some(ast::ClaimAccessor::Day) => tp.day.map(|_| tp)?,
-                Some(ast::ClaimAccessor::Hour) => tp.hour.map(|_| tp)?,
-                Some(ast::ClaimAccessor::Minute) => tp.minute.map(|_| tp)?,
-                Some(ast::ClaimAccessor::Second) => tp.second.map(|_| tp)?,
+                Some(ast::ClaimAccessor::Month) => {
+                    tp.month?;
+                    TimePoint {
+                        day: None,
+                        hour: None,
+                        minute: None,
+                        second: None,
+                        ..tp
+                    }
+                }
+                Some(ast::ClaimAccessor::Day) => {
+                    tp.day?;
+                    TimePoint {
+                        hour: None,
+                        minute: None,
+                        second: None,
+                        ..tp
+                    }
+                }
+                Some(ast::ClaimAccessor::Hour) => {
+                    tp.hour?;
+                    TimePoint {
+                        minute: None,
+                        second: None,
+                        ..tp
+                    }
+                }
+                Some(ast::ClaimAccessor::Minute) => {
+                    tp.minute?;
+                    TimePoint { second: None, ..tp }
+                }
+                Some(ast::ClaimAccessor::Second) => {
+                    tp.second?;
+                    tp
+                }
                 Some(ast::ClaimAccessor::Year) | None => TimePoint {
-                    year: tp.year,
                     month: None,
                     day: None,
                     hour: None,
                     minute: None,
                     second: None,
-                    precision: tp.precision,
+                    ..tp
                 },
                 // 未知 accessor の `_ => return None` は不要になった。
                 // accessor は enum になり、パース時に拒否される（#758）。
