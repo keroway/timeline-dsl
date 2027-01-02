@@ -734,6 +734,12 @@ pub(crate) fn axis_bounds(ir: &TimelineIr) -> Result<AxisBounds, RenderError> {
     Ok(AxisBounds::whole_years(year_min, year_max))
 }
 
+/// Length in pixels of the time axis that renderers would draw for `ir`, so
+/// callers can warn about axes too short to tell items apart (#1312).
+pub fn time_axis_length_px(ir: &TimelineIr, opts: &RenderOptions) -> Result<f64, RenderError> {
+    Ok(axis_bounds(ir)?.span() * opts.scale)
+}
+
 impl<'a> LayoutModel<'a> {
     pub fn compute(ir: &'a TimelineIr, opts: RenderOptions) -> Result<Self, RenderError> {
         let axis = axis_bounds(ir)?;

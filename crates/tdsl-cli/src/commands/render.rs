@@ -295,6 +295,8 @@ fn do_render(
         ..Default::default()
     };
 
+    warn_short_time_axis(&ir, &opts);
+
     match format {
         RenderFormat::Html => {
             let html = tdsl_render::render_html(&ir, opts)
@@ -368,6 +370,24 @@ fn do_render(
             warn_items_crossing_boundaries(&warnings.items_crossing_boundaries);
             write_render_binary(&bytes, output)
         }
+    }
+}
+
+/// Below this axis length, items pile up on each other (#1312).
+const MIN_READABLE_AXIS_PX: f64 = 50.0;
+
+/// Warn, without changing the output, when the time axis is too short to read.
+fn warn_short_time_axis(ir: &tdsl_core::ir::TimelineIr, opts: &tdsl_render::RenderOptions) {
+    // An error here is reported by the renderer itself right after.
+    let Ok(pixels) = tdsl_render::time_axis_length_px(ir, opts) else {
+        return;
+    };
+    if pixels < MIN_READABLE_AXIS_PX {
+        let min_scale = (opts.scale * MIN_READABLE_AXIS_PX / pixels).ceil();
+        eprintln!(
+            "Warning: the time axis is only {pixels:.2}px long at --scale {}, so items may overlap and be indistinguishable. Pass a larger --scale (pixels per year): at least {min_scale} makes the axis {MIN_READABLE_AXIS_PX}px, and several times that is usually needed to read it.",
+            opts.scale
+        );
     }
 }
 

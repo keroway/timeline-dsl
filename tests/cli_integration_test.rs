@@ -2319,6 +2319,37 @@ fn render_rejects_options_not_applicable_to_format_without_writing_output() {
     }
 }
 
+/// #1312: an axis too short to tell items apart warns but still renders.
+#[test]
+fn render_warns_when_time_axis_is_too_short() {
+    let example = repo_path("examples/apollo_11.tdsl");
+    for (extra, warns) in [
+        (&[][..], true),
+        (&["--orientation", "vertical"][..], true),
+        (&["--scale", "30000"][..], false),
+    ] {
+        let output = unique_temp("short-axis.svg");
+        let out = tdsl_bin()
+            .arg("render")
+            .arg(&example)
+            .args(["--format", "svg"])
+            .args(extra)
+            .arg("--output")
+            .arg(&output)
+            .output()
+            .expect("failed to run tdsl render");
+        let stderr = String::from_utf8_lossy(&out.stderr);
+
+        assert!(out.status.success(), "{extra:?}: {stderr}");
+        assert!(output.exists(), "{extra:?} must write output");
+        assert_eq!(
+            stderr.contains("Warning: the time axis is only"),
+            warns,
+            "{extra:?}: unexpected stderr: {stderr}"
+        );
+    }
+}
+
 #[test]
 fn render_applies_theme_and_custom_css_to_html_and_keeps_svg_default() {
     let example = repo_path("examples/china_dynasties.tdsl");

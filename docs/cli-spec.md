@@ -494,6 +494,8 @@ tdsl render [OPTIONS] <FILE>
 
 時間軸には上限があります（issue #1135）。軸の長さ（年数 × `--scale`）が 1,000,000,000px を超える場合と、目盛り・グリッド線（month / day の補助目盛りを含む）が 1,000,000 個を超える場合はエラーになります。range を狭めるか、`--scale` を下げるか、粗い `--grid` を指定してください。
 
+軸の長さが 50px 未満の場合は、項目が重なって判別できないため、軸の px 数と `--scale` の指定を案内する警告を stderr に出します（issue #1312）。出力内容と終了コードは変わりません。1 年に収まる年表では `--scale` を大きくしてください（例: 10 日間の `examples/apollo_11.tdsl` は `--scale 30000`）。
+
 出力形式に合わないオプションの指定もエラーにし、出力ファイルを作りません。`--pdf-size` / `--pdf-landscape` / `--pdf-margin` / `--pdf-title` / `--pdf-pagination` は `--format pdf` 以外、`--dpi` / `--png-scale` は `--format png` 以外、`--theme` / `--custom-css` は `--format html` 以外でエラーになります（以前は無警告で無視され、終了コード 0 でした）。
 
 ### 実行例

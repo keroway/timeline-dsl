@@ -134,7 +134,7 @@ tdsl render examples/china_dynasties.tdsl --layout-style gantt --output china_ga
 
 # Zigzag layout style: alternate items above/below the lane axis by start time
 # (single/few-lane timelines only; errors beyond 2 lanes)
-tdsl render examples/apollo_11.tdsl --layout-style zigzag --output apollo_zigzag.html
+tdsl render examples/apollo_11.tdsl --layout-style zigzag --scale 30000 --output apollo_zigzag.html
 
 # Watch mode: re-render automatically on file changes (--output required; html / svg only)
 tdsl render examples/china_dynasties.tdsl --watch --output china.html
