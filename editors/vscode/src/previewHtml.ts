@@ -13,8 +13,28 @@ import { execFile } from "node:child_process";
 const RENDER_TIMEOUT_MS = 10_000;
 
 export type RenderResult =
-  | { ok: true; svg: string }
+  | { ok: true; svg: string; warnings?: string }
   | { ok: false; message: string };
+
+/**
+ * `execFile` の結果を `RenderResult` へ変換する。
+ *
+ * 終了コード 0 でも stderr には警告（項目の欠落や未解決など）が出るので、
+ * 捨てずに `warnings` として返す（#1315）。
+ */
+export function toRenderResult(
+  error: Error | null,
+  stdout: string,
+  stderr: string,
+): RenderResult {
+  const detail = stderr.trim();
+  if (error) {
+    return { ok: false, message: detail || error.message };
+  }
+  return detail
+    ? { ok: true, svg: stdout, warnings: detail }
+    : { ok: true, svg: stdout };
+}
 
 /**
  * `tdsl render --format svg` を単発実行して SVG を得る。
@@ -32,12 +52,7 @@ export function renderSvg(
       ["render", filePath, "--format", "svg"],
       { timeout: RENDER_TIMEOUT_MS, maxBuffer: 32 * 1024 * 1024 },
       (error, stdout, stderr) => {
-        if (error) {
-          const detail = stderr.trim() || error.message;
-          resolve({ ok: false, message: detail });
-          return;
-        }
-        resolve({ ok: true, svg: stdout });
+        resolve(toRenderResult(error, stdout, stderr));
       },
     );
   });
@@ -50,7 +65,11 @@ export function renderSvg(
  * （`script-src` を許可しない）。インタラクティブ機能は WebUI 側の役割で、
  * ここは静的な表示に徹する。
  */
-export function buildPreviewHtml(svg: string, cspSource: string): string {
+export function buildPreviewHtml(
+  svg: string,
+  cspSource: string,
+  warnings?: string,
+): string {
   return `<!DOCTYPE html>
 <html lang="ja">
 <head>
@@ -62,16 +81,30 @@ export function buildPreviewHtml(svg: string, cspSource: string): string {
   svg { max-width: 100%; height: auto; }
 </style>
 </head>
-<body>${svg}</body>
+<body>${warnings ? buildWarningList(warnings) : ""}${svg}</body>
 </html>`;
+}
+
+/** 警告を 1 行 1 項目の一覧にする。CLI は警告を 1 件 1 行で出す。 */
+function buildWarningList(warnings: string): string {
+  const items = warnings
+    .split(/\r?\n/)
+    .filter((line) => line.trim() !== "")
+    .map((line) => `<li>${escapeHtml(line)}</li>`)
+    .join("");
+  return `<ul style="color: var(--vscode-editorWarning-foreground); white-space: pre-wrap;">${items}</ul>`;
+}
+
+function escapeHtml(text: string): string {
+  return text
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
 }
 
 /** エラー時に表示する HTML。**何も表示しないのではなく理由を出す。** */
 export function buildErrorHtml(message: string): string {
-  const escaped = message
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;");
+  const escaped = escapeHtml(message);
   return `<!DOCTYPE html>
 <html lang="ja">
 <head>

@@ -90,7 +90,7 @@ export class PreviewController {
       return;
     }
     panel.webview.html = result.ok
-      ? buildPreviewHtml(result.svg, panel.webview.cspSource)
+      ? buildPreviewHtml(result.svg, panel.webview.cspSource, result.warnings)
       : buildErrorHtml(result.message);
   }
 
