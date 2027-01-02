@@ -27,6 +27,6 @@ jobs:
   file-or-update-issue:
     if: github.event.workflow_run.conclusion == 'failure'
     # 更新手順は docs/reusable-workflow-sha-pinning.md を参照。
-    uses: keroway/.github/.github/workflows/reusable-ci-failure-issue.yml@ed8f51d67b88444a6f7e22ceacdd864ddcaf5c92 # v1.2.0
+    uses: keroway/.github/.github/workflows/reusable-ci-failure-issue.yml@bac9f677f3e360f13a8dad72ded165d0d2157358 # v1.3.0
     with:
       runs-on: '["ubuntu-24.04"]' # #939: 26.04 未検証のため一時固定
