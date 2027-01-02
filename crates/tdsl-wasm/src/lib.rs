@@ -589,6 +589,69 @@ map wd.han to span {
         );
     }
 
+    // ─── map / apply の静的参照エラー（issue #1316）──────────────────────────
+
+    fn check_source_by_severity(src: &str, severity: &str) -> Vec<serde_json::Value> {
+        let diags: Vec<serde_json::Value> =
+            serde_json::from_str(&check_source(src)).expect("must return JSON array");
+        diags
+            .into_iter()
+            .filter(|d| d["severity"] == severity)
+            .collect()
+    }
+
+    #[test]
+    fn check_source_reports_static_reference_errors_in_map_and_apply() {
+        let src = r#"timeline "T" { unit year; range 0..100; }
+lane "A" as a {}
+map wd.e1 to span { lane nolane; start claim(P580).year; end claim(P582).year; label label@ja; }
+apply missing to nothing {}
+"#;
+        let errors = check_source_by_severity(src, "error");
+        let found: Vec<(u64, &str)> = errors
+            .iter()
+            .map(|d| (d["line"].as_u64().unwrap(), d["message"].as_str().unwrap()))
+            .collect();
+        // E116 / E108（map）、E117 / E118（apply）の順。
+        assert_eq!(found.len(), 4, "{found:#?}");
+        assert_eq!(found[0], (3, "Map references undeclared import alias: wd"));
+        assert_eq!(found[1].0, 3);
+        assert!(
+            found[1]
+                .1
+                .starts_with("Map references unknown lane: 'nolane'")
+        );
+        assert_eq!(
+            found[2],
+            (4, "Apply references undeclared import alias: nothing")
+        );
+        assert_eq!(
+            found[3],
+            (4, "Apply references undeclared template: missing")
+        );
+        assert!(errors.iter().all(|d| d["col"].as_u64().unwrap() == 1));
+    }
+
+    #[test]
+    fn check_source_valid_map_and_apply_have_only_info() {
+        let src = r#"timeline "T" { unit year; range 0..100; }
+lane "A" as a {}
+import wikidata as wd {
+    entity Q7209 as han;
+}
+map wd.han to span { lane a; start claim(P571).year; end claim(P576).year; label label@ja; }
+template "dynasty" as t to span { lane a; start claim(P571).year; end claim(P576).year; label label@ja; }
+apply t to wd {}
+"#;
+        let errors = check_source_by_severity(src, "error");
+        assert!(errors.is_empty(), "{errors:#?}");
+        let info_lines: Vec<u64> = check_source_by_severity(src, "info")
+            .iter()
+            .map(|d| d["line"].as_u64().unwrap())
+            .collect();
+        assert_eq!(info_lines, [3, 6, 8], "import / map / apply に Info が出る");
+    }
+
     #[test]
     fn check_source_no_import_no_info() {
         let json = check_source(VALID_SRC);
@@ -1192,9 +1255,10 @@ struct Diagnostic {
 /// (e.g. a missing `timeline` block) report `line: 0, col: 0`; the WebUI treats a `0` line
 /// as non-clickable.
 ///
-/// **Note on `import`/`map` blocks**: Wikidata fetch is not available in the browser.
-/// Each `import` or `map` block receives an `"info"` diagnostic pointing to its start
-/// line so the user knows to run `tdsl build` for full resolution.
+/// **Note on `import`/`map`/`apply` blocks**: Wikidata fetch is not available in the browser.
+/// Each of these blocks receives an `"info"` diagnostic pointing to its start line so
+/// the user knows to run `tdsl build` for full resolution. Reference errors in `map` /
+/// `apply` that need no network (E108 / E116 / E117 / E118) are reported as `"error"`.
 #[wasm_bindgen]
 pub fn check_source(source: &str) -> String {
     let mut diagnostics: Vec<Diagnostic> = Vec::new();
@@ -1217,12 +1281,14 @@ pub fn check_source(source: &str) -> String {
         }
     };
 
-    // import / map ブロックはブラウザ環境では Wikidata fetch を行わないため silent に無視される。
+    // import / map / apply ブロックはブラウザ環境では Wikidata fetch を行わないため無視される。
     // ユーザーが気づけるよう各ブロックの先頭行に Info 診断を付与する。
     for stmt in &file.statements {
         let is_wikidata_block = matches!(
             &stmt.node,
-            tdsl_parser::ast::Statement::Import(_) | tdsl_parser::ast::Statement::Map(_)
+            tdsl_parser::ast::Statement::Import(_)
+                | tdsl_parser::ast::Statement::Map(_)
+                | tdsl_parser::ast::Statement::Apply(_)
         );
         if is_wikidata_block {
             let (line, col) = tdsl_parser::byte_offset_to_line_col(source, stmt.span.start);
@@ -1239,6 +1305,17 @@ pub fn check_source(source: &str) -> String {
         let (line, col) = tdsl_parser::byte_offset_to_line_col(source, d.span.start);
         diagnostics.push(Diagnostic {
             severity: Severity::Warning,
+            message: d.message,
+            line,
+            col,
+        });
+    }
+
+    // 静的 lowering は Pass 1 / 2 だけなので、map / apply の参照ミスはここで検出する。
+    for d in tdsl_core::validate::validate_static_references(&file) {
+        let (line, col) = tdsl_parser::byte_offset_to_line_col(source, d.span.start);
+        diagnostics.push(Diagnostic {
+            severity: Severity::Error,
             message: d.message,
             line,
             col,
