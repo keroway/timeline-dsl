@@ -379,11 +379,20 @@ const MIN_READABLE_AXIS_PX: f64 = 50.0;
 /// Warn, without changing the output, when the time axis is too short to read.
 fn warn_short_time_axis(ir: &tdsl_core::ir::TimelineIr, opts: &tdsl_render::RenderOptions) {
     // An error here is reported by the renderer itself right after.
-    let Ok(pixels) = tdsl_render::time_axis_length_px(ir, opts) else {
+    let Ok(years) = tdsl_render::time_axis_length_years(ir) else {
         return;
     };
+    let pixels = years * opts.scale;
     if pixels < MIN_READABLE_AXIS_PX {
-        let min_scale = (opts.scale * MIN_READABLE_AXIS_PX / pixels).ceil();
+        // Derived from the years, not from `pixels`, which can underflow to 0.
+        let exact = MIN_READABLE_AXIS_PX / years;
+        // Rounding a sub-1 scale up to 1 could exceed the axis length limit;
+        // the 1% margin keeps float error from landing below the threshold.
+        let min_scale = if exact >= 1.0 {
+            exact.ceil()
+        } else {
+            exact * 1.01
+        };
         eprintln!(
             "Warning: the time axis is only {pixels:.2}px long at --scale {}, so items may overlap and be indistinguishable. Pass a larger --scale (pixels per year): at least {min_scale} makes the axis {MIN_READABLE_AXIS_PX}px, and several times that is usually needed to read it.",
             opts.scale
