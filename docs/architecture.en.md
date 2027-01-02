@@ -144,7 +144,7 @@ Full decision history lives in [ADR-0001](./adr/0001-tdsl-wasm-distribution-and-
 ### Runtime behavior
 
 - `compile_to_ir` / `render_*_from_source`: even if the AST contains `import wikidata`, only the static path runs. With the `wikidata` feature disabled in `tdsl-core`, Passes 3 and 4 are not compiled in.
-- `check_source`: import blocks are silently skipped — no diagnostics, no errors. Imported items don't appear in the output IR.
+- `check_source`: `import` / `map` / `apply` blocks are not resolved; each gets an `info` diagnostic. Imported items don't appear in the output IR. Reference mistakes in `map` / `apply` that need no network (E108 / E116 / E117 / E118) are reported as `error`.
 - A formatted "Wikidata not available in the browser" error is being introduced under ADR D4 (issue `#293`). Once shipped, the API entry points will return that explicit message when an `import` statement is detected.
 
 ### Distribution

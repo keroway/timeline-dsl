@@ -147,7 +147,7 @@ CI や再現可能ビルドのためにネットワークから完全に切り�
 ### 動作上の振る舞い
 
 - `compile_to_ir` / `render_*_from_source`: AST に `import wikidata` 文が含まれていても lowering は静的パスのみを通る。`tdsl-core` 側で `wikidata` フィーチャーが無効だとそもそも Pass 3 / Pass 4 が呼ばれない構造になっている。
-- `check_source`: import ブロックは「未解決のまま黙ってスキップ」する。診断結果は `[]`（エラーなし）として返るため、`import` を含む `.tdsl` を WebUI で開いてもエラーにはならないが、imported item は出力 IR に現れない。
+- `check_source`: `import` / `map` / `apply` ブロックは解決せず、各ブロックに `info` 診断を付ける。imported item は出力 IR に現れない。ネットワークなしで判定できる `map` / `apply` の参照ミス（E108 / E116 / E117 / E118）は `error` 診断にする。
 - 整形済みエラーメッセージの実装は ADR D4 のもとで進行中（`#293`）。確定後は `compile_to_ir` などの入口で明示的に `import` 検出時のメッセージを返す予定。
 
 ### 配布

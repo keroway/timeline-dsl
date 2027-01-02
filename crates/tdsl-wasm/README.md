@@ -3,7 +3,7 @@
 WebAssembly bindings for the [Timeline DSL](https://github.com/keroway/timeline-dsl) compiler.
 Compile `.tdsl` source to JSON IR and render it to SVG / HTML directly in the browser — no server required.
 
-> **Limitation**: Wikidata imports (`import wikidata` / `query`) are **not** resolved in the browser (no network access). Only static `span`, `event`, and `event_range` items are compiled and rendered. The compile and render functions skip `import` and `map` blocks; `check_source` reports an `"info"` diagnostic for each of them.
+> **Limitation**: Wikidata imports (`import wikidata` / `query`) are **not** resolved in the browser (no network access). Only static `span`, `event`, and `event_range` items are compiled and rendered. The compile and render functions skip `import`, `map`, and `apply` blocks; `check_source` reports an `"info"` diagnostic for each of them, and an `"error"` for `map` / `apply` references that are wrong without any fetch (undeclared import alias, template, or lane).
 
 ## Install
 
