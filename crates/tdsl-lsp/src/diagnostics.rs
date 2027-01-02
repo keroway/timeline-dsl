@@ -87,11 +87,15 @@ fn line_to_range(source: &str, line_1based: usize) -> Range {
 ///
 /// - `unknown_lane` → `validate_with_spans` の `W201`
 /// - `start_gt_end` / `mixed_offset_range` → 同 `W202` / `W208`
+/// - `unsupported_color` → 同 `W215`
 ///
 /// これらは lowering 後の IR ベースでより正確な span 付き診断が既に出ているため、
 /// lint 側（行番号のみ）を重ねると二重報告になる。
 fn is_duplicate_of_validate(code: &str) -> bool {
-    matches!(code, "unknown_lane" | "start_gt_end" | "mixed_offset_range")
+    matches!(
+        code,
+        "unknown_lane" | "start_gt_end" | "mixed_offset_range" | "unsupported_color"
+    )
 }
 
 /// lint issue を LSP Diagnostic に変換する。

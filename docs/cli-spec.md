@@ -856,6 +856,8 @@ tdsl import-csv items.csv
 
 `.tdsl` ファイルの品質チェックを実施し、自動修正可能な問題を `--fix` で修正します。
 
+`color_map` の非対応な色は、`lint` では `unsupported_color`、`check` では警告 W215 として報告します（`--fix` の対象外）。
+
 ```
 tdsl lint [OPTIONS] <FILE>
 ```

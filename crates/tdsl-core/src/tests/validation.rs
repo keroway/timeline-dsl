@@ -616,6 +616,31 @@ fn omitted_range_is_reported_with_the_default_used_by_lowering() {
     assert!(catalog_codes('W').contains(diag.code));
 }
 
+/// 非対応の `color_map` の値は check（W215）と lint の両方がキーと値を示して警告する（#1300）。
+#[test]
+fn unsupported_color_map_values_are_reported_by_validate_and_lint() {
+    let src = r##"timeline "a" { unit year; range 0..2000; color_map { x: "#12345"; y: "rgb(0,0,0)"; ok: "#123"; named: "red"; } } lane "A" as a { kind custom; } event a 10 "e" { id "e1"; tags ["x"]; };"##;
+    let file = tdsl_parser::parse(src).unwrap();
+    let ir = crate::lower::lower_static(&file).unwrap();
+
+    let validated: Vec<String> = validate::validate_with_spans(&ir)
+        .into_iter()
+        .filter(|d| d.code == "W215")
+        .map(|d| d.message)
+        .collect();
+    let linted: Vec<String> = crate::lint::lint_issues(&file, src)
+        .into_iter()
+        .filter(|i| i.code == "unsupported_color")
+        .map(|i| i.message)
+        .collect();
+
+    assert_eq!(validated.len(), 2, "{validated:?}");
+    assert!(validated[0].contains("'x'") && validated[0].contains("'#12345'"));
+    assert!(validated[1].contains("'y'") && validated[1].contains("'rgb(0,0,0)'"));
+    assert_eq!(linted, validated);
+    assert!(catalog_codes('W').contains("W215"));
+}
+
 #[test]
 fn explicit_range_is_not_reported_as_omitted() {
     let src = r#"timeline "t" { unit year; range 0..2000; }"#;

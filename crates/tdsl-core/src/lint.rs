@@ -135,6 +135,18 @@ pub fn lint_issues(file: &tdsl_parser::ast::File, source: &str) -> Vec<LintIssue
                     lint_time_value(&range.start, line, &mut issues);
                     lint_time_value(&range.end, line, &mut issues);
                 }
+                // AST はキーごとの位置を持たないため、行は `timeline` ブロックの先頭（#1300）。
+                for (key, color) in &t.color_map {
+                    if !crate::lower::is_safe_color_value(color) {
+                        issues.push(LintIssue {
+                            code: "unsupported_color".to_string(),
+                            severity: LintSeverity::Warning,
+                            line,
+                            message: crate::validate::unsupported_color_map_message(key, color),
+                            fixable: false,
+                        });
+                    }
+                }
             }
             Statement::Span(s) => {
                 lint_item_common(

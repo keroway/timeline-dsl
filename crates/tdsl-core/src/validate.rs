@@ -259,6 +259,13 @@ pub fn validate_import_source_names(file: &ast::File) -> Vec<ReferenceDiagnostic
         .collect()
 }
 
+/// 非対応の `color_map` の値を示すメッセージ（`W215` と lint の `unsupported_color` が共有）。
+pub(crate) fn unsupported_color_map_message(key: &str, color: &str) -> String {
+    format!(
+        "color_map key '{key}' has an unsupported color '{color}'; it is ignored when rendering (use #RGB, #RGBA, #RRGGBB, #RRGGBBAA or a simple color keyword)"
+    )
+}
+
 /// 診断メッセージと、対応するアイテムのソース位置（あれば）を保持する構造体。
 ///
 /// LSP の診断（`publishDiagnostics`）や将来の構造化出力で使用する。
@@ -316,6 +323,18 @@ pub fn validate_with_spans(ir: &TimelineIr) -> Vec<ValidationDiagnostic> {
                     known_lane_kinds()
                 ),
                 span: lane.source_span.clone(),
+            });
+        }
+    }
+
+    // 非対応の `color_map` の値は renderer が黙って無視するため、ここで知らせる（#1300）。
+    // 描画と IR は変えないので、エラーではなく警告にする。
+    for (key, color) in &ir.meta.color_map {
+        if !crate::lower::is_safe_color_value(color) {
+            diags.push(ValidationDiagnostic {
+                code: "W215",
+                message: unsupported_color_map_message(key, color),
+                span: None,
             });
         }
     }
